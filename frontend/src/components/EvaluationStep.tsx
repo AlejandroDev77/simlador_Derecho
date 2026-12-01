@@ -12,7 +12,7 @@ export const EvaluationStep: React.FC<EvaluationStepProps> = ({
   onReset
 }) => {
   return (
-    <div className="max-w-4xl mx-auto my-auto w-full bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xl overflow-y-auto max-h-[88vh]">
+    <div className="max-w-4xl mx-auto my-auto w-full bg-white border border-slate-200 rounded-2xl p-4 sm:p-8 space-y-5 sm:space-y-6 shadow-xl overflow-y-auto max-h-full sm:max-h-[88vh]">
       {/* Encabezado Formal de Sentencia */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-3">
         <div className="flex items-center space-x-3">

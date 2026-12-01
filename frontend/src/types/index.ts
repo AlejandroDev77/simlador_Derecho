@@ -1,4 +1,4 @@
-export type Step = 'upload' | 'analysis' | 'role_select' | 'courtroom' | 'evaluation' | 'settings';
+export type Step = 'upload' | 'analysis' | 'role_select' | 'courtroom' | 'evaluation' | 'settings' | 'history';
 
 export type LegalRole =
   | 'juez'
@@ -124,5 +124,106 @@ export interface AcademicEvaluation {
   final_feedback: string;
   strengths: string[];
   areas_for_improvement: string[];
+}
+
+export interface HistoryEvaluationSummary {
+  verdict: string;
+  score_coherence: number;
+  score_fidelity: number;
+  score_evidence: number;
+  average_score: number;
+}
+
+export interface SimulationHistoryItem {
+  session_id: string;
+  case_file_id: string;
+  case_title: string;
+  case_number: string;
+  process_type: string;
+  user_role: string;
+  status: string;
+  current_stage: string;
+  created_at: string | null;
+  updated_at: string | null;
+  total_interventions: number;
+  total_decisions: number;
+  evaluation: HistoryEvaluationSummary | null;
+}
+
+export interface SimulationDetailDecision {
+  id: string;
+  stage: string;
+  selected_option_id: string | null;
+  free_text_response: string | null;
+  legal_consequence: string | null;
+  fidelity_valid: boolean;
+  fidelity_notes: string | null;
+  created_at: string | null;
+}
+
+export interface SimulationDetailIntervention {
+  id: string;
+  speaker_name: string;
+  speaker_role: string;
+  stage: string;
+  text: string;
+  is_user: boolean;
+  model_3d_key: string;
+  created_at: string | null;
+}
+
+export interface SimulationDetailEvaluation {
+  id: string;
+  academic_disclaimer: string;
+  verdict: string;
+  ruling_summary: string;
+  score_coherence: number;
+  score_fidelity_to_facts: number;
+  score_evidence_usage: number;
+  average_score: number;
+  final_feedback: string;
+  strengths: string[];
+  areas_for_improvement: string[];
+  created_at: string | null;
+}
+
+export interface SimulationDetailResponse {
+  session: {
+    id: string;
+    user_role: string;
+    status: string;
+    current_stage: string;
+    created_at: string | null;
+    updated_at: string | null;
+  };
+  case: {
+    id: string | null;
+    filename: string;
+    case_title: string;
+    case_number: string;
+    process_type: string;
+    jurisdiction: string;
+    summary: string;
+    legal_provisions: string[];
+    facts_count: number;
+    evidences_count: number;
+  };
+  decisions: SimulationDetailDecision[];
+  interventions: SimulationDetailIntervention[];
+  evaluation: SimulationDetailEvaluation | null;
+}
+
+export interface SimulationAnalyticsResponse {
+  total_simulations: number;
+  completed_simulations: number;
+  in_progress_simulations: number;
+  average_overall_score: number;
+  average_coherence: number;
+  average_fidelity_to_facts: number;
+  average_evidence_usage: number;
+  total_decisions_evaluated: number;
+  fidelity_compliance_rate: number;
+  role_distribution: Record<string, number>;
+  process_type_distribution: Record<string, number>;
 }
 

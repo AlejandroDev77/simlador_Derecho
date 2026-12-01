@@ -142,10 +142,10 @@ export const SettingsStep: React.FC<SettingsStepProps> = ({
   };
 
   return (
-    <div className="flex-1 bg-[#F5F3EF] text-[#334155] p-6 sm:p-10 overflow-y-auto font-sans">
+    <div className="flex-1 bg-[#F5F3EF] text-[#334155] p-3 sm:p-6 lg:p-10 overflow-y-auto font-sans">
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Cabecera institucional de la sección */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-4">
             <div className="w-12 h-12 rounded-2xl bg-[#14263D] text-[#C5A15B] flex items-center justify-center shadow-md shrink-0">
               <Settings className="w-6 h-6" />

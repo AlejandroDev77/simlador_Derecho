@@ -31,10 +31,9 @@ STAGE_PROGRESS_MAP = [
 
 
 def calculate_trial_progress(session: SimulationSessionModel) -> dict:
-    """Calcula el tiempo total estimado (5 min), tiempo restante y avance en las 6 etapas."""
+    """Calcula el tiempo total estimado (3, 5, 10 o 20 min), tiempo restante y avance en las 6 etapas."""
     total_stages = 6
-    total_estimated_turns = 6
-    total_estimated_minutes = 5
+    total_estimated_minutes = getattr(session, 'duration_minutes', 5) or 5
 
     current_stage_str = session.current_stage
     current_stage_info = next(
@@ -44,13 +43,18 @@ def calculate_trial_progress(session: SimulationSessionModel) -> dict:
 
     stage_order = current_stage_info["order"]
     stage_label = current_stage_info["label"]
-    remaining_minutes = current_stage_info["remaining_minutes"]
 
     if current_stage_str == ProceduralStage.CONCLUIDO.value:
         remaining_minutes = 0
         pct = 100
     else:
-        pct = min(95, max(12, int(((stage_order - 0.3) / total_stages) * 100)))
+        remaining_fraction = max(0.05, (total_stages - stage_order + 0.5) / total_stages)
+        remaining_minutes = max(1, int(round(total_estimated_minutes * remaining_fraction)))
+        pct = min(95, max(10, int(((stage_order - 0.3) / total_stages) * 100)))
+
+    total_turns_map = {3: 6, 5: 8, 10: 12, 20: 18}
+    total_estimated_turns = total_turns_map.get(total_estimated_minutes, 8)
+    current_turns = len(session.interventions) if hasattr(session, 'interventions') and session.interventions else stage_order
 
     return {
         "estimated_total_minutes": total_estimated_minutes,
@@ -58,7 +62,7 @@ def calculate_trial_progress(session: SimulationSessionModel) -> dict:
         "total_stages": total_stages,
         "current_stage_number": stage_order,
         "current_stage_label": stage_label,
-        "current_turn_number": min(total_estimated_turns, stage_order),
+        "current_turn_number": current_turns,
         "total_estimated_turns": total_estimated_turns,
         "progress_percent": pct
     }
@@ -142,6 +146,7 @@ def generate_speech(req: SpeechRequest):
 class StartSimulationInput(BaseModel):
     case_id: str
     user_role: LegalRole
+    duration_minutes: Optional[int] = 5
 
 
 class DecisionSubmission(BaseModel):
@@ -168,12 +173,17 @@ def start_simulation(
 
     analysis = CaseAnalysis(**case_file.analysis)
 
+    duration_m = input_data.duration_minutes or 5
+    if duration_m not in (3, 5, 10, 20):
+        duration_m = 5
+
     # Crear sesión de simulación
     session = SimulationSessionModel(
         case_file_id=case_file.id,
         user_role=input_data.user_role.value,
         current_stage=ProceduralStage.INTRODUCCION_JUEZ.value,
-        status=SimulationStatus.EN_CURSO.value
+        status=SimulationStatus.EN_CURSO.value,
+        duration_minutes=duration_m
     )
     db.add(session)
     db.commit()
@@ -404,7 +414,7 @@ def submit_decision(
     db.add(user_decision)
     db.commit()
 
-    # 2. Determinar transición de etapa (6 etapas exactas para simulación de ~5 minutos)
+    # 2. Determinar transición de etapa adaptativa según la duración fijada (3, 5, 10 o 20 min)
     previous_stage = session.current_stage
     stage_transitions = [
         ProceduralStage.INTRODUCCION_JUEZ.value,
@@ -417,8 +427,24 @@ def submit_decision(
     ]
 
     current_idx = stage_transitions.index(previous_stage) if previous_stage in stage_transitions else 0
-    # Avanzar una etapa por ronda mientras no hayamos llegado ya a veredicto_final
-    if previous_stage != ProceduralStage.VEREDICTO_FINAL.value and current_idx < len(stage_transitions) - 2:
+    duration_m = getattr(session, 'duration_minutes', 5) or 5
+
+    # Contar cuántas intervenciones del usuario llevamos en la etapa actual
+    decisions_in_stage = len([d for d in session.decisions if d.stage == previous_stage])
+
+    # Fijar rondas requeridas por etapa según la duración de la audiencia
+    max_rounds = 1
+    if duration_m == 10:
+        if previous_stage in (ProceduralStage.ARGUMENTO.value, ProceduralStage.CONTRAARGUMENTO.value):
+            max_rounds = 2
+    elif duration_m == 20:
+        if previous_stage in (ProceduralStage.ARGUMENTO.value, ProceduralStage.CONTRAARGUMENTO.value):
+            max_rounds = 3
+        elif previous_stage in (ProceduralStage.REPLICA.value, ProceduralStage.REFUTACION.value):
+            max_rounds = 2
+
+    # Solo avanzar de etapa si se completaron las rondas previstas para esta etapa
+    if decisions_in_stage >= max_rounds and previous_stage != ProceduralStage.VEREDICTO_FINAL.value and current_idx < len(stage_transitions) - 2:
         session.current_stage = stage_transitions[current_idx + 1]
         db.commit()
 
@@ -946,4 +972,222 @@ def evaluate_simulation(
     db.refresh(eval_model)
 
     return evaluation.model_dump()
+
+
+# ============================================================================
+# ENDPOINTS DE HISTORIAL Y REPORTES ACADÉMICOS (POSTGRESQL / SQLITE)
+# ============================================================================
+
+@router.get("/history/all")
+def get_simulations_history(db: Session = Depends(get_db)):
+    """
+    Retorna el listado completo de simulaciones almacenadas en la base de datos,
+    con sus métricas procesales, estado y evaluación si concluyó.
+    """
+    sessions = (
+        db.query(SimulationSessionModel)
+        .order_by(SimulationSessionModel.created_at.desc())
+        .all()
+    )
+
+    history_items = []
+    for s in sessions:
+        analysis_data = s.case_file.analysis if (s.case_file and s.case_file.analysis) else {}
+        case_title = analysis_data.get("case_title") or (s.case_file.filename if s.case_file else "Causa sin carátula")
+        case_number = analysis_data.get("case_number") or "N/D"
+        process_type = analysis_data.get("process_type") or "Materia Ordinaria"
+
+        eval_summary = None
+        if s.evaluation:
+            ev = s.evaluation
+            avg_score = round((ev.score_coherence + ev.score_fidelity_to_facts + ev.score_evidence_usage) / 3, 1)
+            eval_summary = {
+                "verdict": ev.verdict,
+                "score_coherence": ev.score_coherence,
+                "score_fidelity": ev.score_fidelity_to_facts,
+                "score_evidence": ev.score_evidence_usage,
+                "average_score": avg_score
+            }
+
+        history_items.append({
+            "session_id": s.id,
+            "case_file_id": s.case_file_id,
+            "case_title": case_title,
+            "case_number": case_number,
+            "process_type": process_type,
+            "user_role": s.user_role,
+            "status": s.status,
+            "current_stage": s.current_stage,
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+            "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+            "total_interventions": len(s.interventions) if s.interventions else 0,
+            "total_decisions": len(s.decisions) if s.decisions else 0,
+            "evaluation": eval_summary
+        })
+
+    return {"total": len(history_items), "history": history_items}
+
+
+@router.get("/history/reports/analytics")
+def get_reports_analytics(db: Session = Depends(get_db)):
+    """
+    Genera reportes y estadísticas globales agregadas de desempeño institucional.
+    """
+    sessions = db.query(SimulationSessionModel).all()
+    evaluations = db.query(AcademicEvaluationModel).all()
+    decisions = db.query(UserDecisionModel).all()
+
+    total_sims = len(sessions)
+    completed_sims = sum(1 for s in sessions if s.status == SimulationStatus.CONCLUIDO.value)
+    in_progress_sims = total_sims - completed_sims
+
+    # Promedios de calificaciones
+    if evaluations:
+        avg_coherence = round(sum(e.score_coherence for e in evaluations) / len(evaluations), 1)
+        avg_fidelity = round(sum(e.score_fidelity_to_facts for e in evaluations) / len(evaluations), 1)
+        avg_evidence = round(sum(e.score_evidence_usage for e in evaluations) / len(evaluations), 1)
+        avg_overall = round((avg_coherence + avg_fidelity + avg_evidence) / 3, 1)
+    else:
+        avg_coherence = 0.0
+        avg_fidelity = 0.0
+        avg_evidence = 0.0
+        avg_overall = 0.0
+
+    # Fidelidad a las constancias de autos
+    total_dec = len(decisions)
+    faithful_dec = sum(1 for d in decisions if d.fidelity_valid)
+    fidelity_rate = round((faithful_dec / total_dec) * 100, 1) if total_dec > 0 else 100.0
+
+    # Distribución por rol
+    role_dist: dict[str, int] = {}
+    for s in sessions:
+        role_dist[s.user_role] = role_dist.get(s.user_role, 0) + 1
+
+    # Distribución por materia procesal
+    process_dist: dict[str, int] = {}
+    for s in sessions:
+        analysis_data = s.case_file.analysis if (s.case_file and s.case_file.analysis) else {}
+        pt = analysis_data.get("process_type") or "Ordinario"
+        process_dist[pt] = process_dist.get(pt, 0) + 1
+
+    return {
+        "total_simulations": total_sims,
+        "completed_simulations": completed_sims,
+        "in_progress_simulations": in_progress_sims,
+        "average_overall_score": avg_overall,
+        "average_coherence": avg_coherence,
+        "average_fidelity_to_facts": avg_fidelity,
+        "average_evidence_usage": avg_evidence,
+        "total_decisions_evaluated": total_dec,
+        "fidelity_compliance_rate": fidelity_rate,
+        "role_distribution": role_dist,
+        "process_type_distribution": process_dist
+    }
+
+
+@router.get("/history/{session_id}/detail")
+def get_simulation_detail(session_id: str, db: Session = Depends(get_db)):
+    """
+    Retorna el detalle forense exhaustivo de una simulación:
+    - Ficha de la causa
+    - Historial cronológico de intervenciones orales
+    - Historial de respuestas y decisiones del estudiante con su control de fidelidad
+    - Dictamen de sentencia y rúbrica evaluativa completa
+    """
+    session = db.query(SimulationSessionModel).filter(SimulationSessionModel.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Simulación judicial no encontrada.")
+
+    analysis_data = session.case_file.analysis if (session.case_file and session.case_file.analysis) else {}
+
+    # 1. Historial de decisiones del estudiante
+    decisions_list = [
+        {
+            "id": d.id,
+            "stage": d.stage,
+            "selected_option_id": d.selected_option_id,
+            "free_text_response": d.free_text_response,
+            "legal_consequence": d.legal_consequence,
+            "fidelity_valid": d.fidelity_valid,
+            "fidelity_notes": d.fidelity_notes,
+            "created_at": d.created_at.isoformat() if d.created_at else None
+        }
+        for d in session.decisions
+    ]
+
+    # 2. Historial de intervenciones en la sala
+    interventions_list = [
+        {
+            "id": i.id,
+            "speaker_name": i.speaker_name,
+            "speaker_role": i.speaker_role,
+            "stage": i.stage,
+            "text": i.text,
+            "is_user": i.is_user,
+            "model_3d_key": i.model_3d_key,
+            "created_at": i.created_at.isoformat() if i.created_at else None
+        }
+        for i in session.interventions
+    ]
+
+    # 3. Evaluación
+    evaluation_data = None
+    if session.evaluation:
+        ev = session.evaluation
+        avg_score = round((ev.score_coherence + ev.score_fidelity_to_facts + ev.score_evidence_usage) / 3, 1)
+        evaluation_data = {
+            "id": ev.id,
+            "academic_disclaimer": ev.academic_disclaimer,
+            "verdict": ev.verdict,
+            "ruling_summary": ev.ruling_summary,
+            "score_coherence": ev.score_coherence,
+            "score_fidelity_to_facts": ev.score_fidelity_to_facts,
+            "score_evidence_usage": ev.score_evidence_usage,
+            "average_score": avg_score,
+            "final_feedback": ev.final_feedback,
+            "strengths": ev.strengths or [],
+            "areas_for_improvement": ev.areas_for_improvement or [],
+            "created_at": ev.created_at.isoformat() if ev.created_at else None
+        }
+
+    return {
+        "session": {
+            "id": session.id,
+            "user_role": session.user_role,
+            "status": session.status,
+            "current_stage": session.current_stage,
+            "created_at": session.created_at.isoformat() if session.created_at else None,
+            "updated_at": session.updated_at.isoformat() if session.updated_at else None,
+        },
+        "case": {
+            "id": session.case_file.id if session.case_file else None,
+            "filename": session.case_file.filename if session.case_file else "Desconocido",
+            "case_title": analysis_data.get("case_title", "Causa Judicial"),
+            "case_number": analysis_data.get("case_number", "N/D"),
+            "process_type": analysis_data.get("process_type", "Ordinario"),
+            "jurisdiction": analysis_data.get("jurisdiction", "Tribunal Departamental"),
+            "summary": analysis_data.get("summary", ""),
+            "legal_provisions": analysis_data.get("legal_provisions", []),
+            "facts_count": len(analysis_data.get("facts", [])),
+            "evidences_count": len(analysis_data.get("evidences", []))
+        },
+        "decisions": decisions_list,
+        "interventions": interventions_list,
+        "evaluation": evaluation_data
+    }
+
+
+@router.delete("/history/{session_id}")
+def delete_simulation_session(session_id: str, db: Session = Depends(get_db)):
+    """
+    Elimina una simulación del registro histórico.
+    """
+    session = db.query(SimulationSessionModel).filter(SimulationSessionModel.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Simulación no encontrada.")
+
+    db.delete(session)
+    db.commit()
+    return {"message": "Sesión eliminada correctamente del historial.", "id": session_id}
+
 

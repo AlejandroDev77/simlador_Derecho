@@ -1,10 +1,12 @@
 import React from 'react';
-import { Gavel, CheckCircle2, Shield, User, Scale, AlertTriangle } from './Icons';
+import { Gavel, CheckCircle2, Shield, User, Scale, AlertTriangle, Clock } from './Icons';
 import type { LegalRole, Participant } from '../types';
 
 interface RoleSelectStepProps {
   selectedRole: LegalRole;
   onSelectRole: (role: LegalRole) => void;
+  selectedDuration?: number;
+  onSelectDuration?: (minutes: number) => void;
   loading: boolean;
   onStartSimulation: () => void;
   participants?: Participant[];
@@ -13,6 +15,8 @@ interface RoleSelectStepProps {
 export const RoleSelectStep: React.FC<RoleSelectStepProps> = ({
   selectedRole,
   onSelectRole,
+  selectedDuration = 5,
+  onSelectDuration,
   loading,
   onStartSimulation,
   participants = []
@@ -78,7 +82,7 @@ export const RoleSelectStep: React.FC<RoleSelectStepProps> = ({
   ];
 
   return (
-    <div className="max-w-4xl mx-auto my-auto w-full bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-10 space-y-6 shadow-xl font-sans">
+    <div className="max-w-4xl mx-auto my-auto w-full bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl p-4 sm:p-10 space-y-5 sm:space-y-6 shadow-xl font-sans">
       {/* Encabezado Institucional */}
       <div className="text-center space-y-2">
         <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#14263D]/5 border border-[#243F5B]/20 text-[#14263D] text-xs font-semibold mb-1">
@@ -166,6 +170,93 @@ export const RoleSelectStep: React.FC<RoleSelectStepProps> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* ======================================================== */}
+      {/* SELECTOR DE DURACIÓN PREVISTA DE LA AUDIENCIA (3, 5, 10, 20 MIN) */}
+      {/* ======================================================== */}
+      <div className="space-y-3 pt-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-100 pb-2">
+          <div className="flex items-center space-x-2">
+            <Clock className="w-4 h-4 text-[#C5A15B]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#14263D]">
+              Duración Prevista de la Audiencia
+            </h3>
+          </div>
+          <span className="text-[11px] text-[#64748B]">
+            Determina el número de rondas e interacciones en alegatos y contraargumentos
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            {
+              minutes: 3,
+              label: '3 minutos',
+              title: 'Audiencia Exprés',
+              badge: '~6 turnos',
+              desc: '1 ronda directa por etapa. Alegatos concisos y pase ágil.'
+            },
+            {
+              minutes: 5,
+              label: '5 minutos',
+              title: 'Audiencia Estándar',
+              badge: '~8 turnos',
+              desc: 'Ritmo procesal equilibrado con réplica y objeciones.'
+            },
+            {
+              minutes: 10,
+              label: '10 minutos',
+              title: 'Audiencia Profundizada',
+              badge: '~12 turnos',
+              desc: '2 rondas de debate fáctico y valoración de pruebas de autos.'
+            },
+            {
+              minutes: 20,
+              label: '20 minutos',
+              title: 'Audiencia Integral',
+              badge: '~18 turnos',
+              desc: '3-4 rondas con interrogatorio exhaustivo y contradicción plena.'
+            }
+          ].map((d) => {
+            const isSelected = selectedDuration === d.minutes;
+            return (
+              <div
+                key={d.minutes}
+                onClick={() => onSelectDuration && onSelectDuration(d.minutes)}
+                className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between space-y-2 text-left ${
+                  isSelected
+                    ? 'bg-[#14263D] text-white border-[#C5A15B] shadow-md ring-2 ring-[#C5A15B]/30'
+                    : 'bg-[#F5F3EF]/60 hover:bg-[#F5F3EF] border-[#E2E8F0] text-[#334155]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`text-xs font-extrabold ${isSelected ? 'text-[#C5A15B]' : 'text-[#14263D]'}`}>
+                    {d.label}
+                  </span>
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                    isSelected ? 'bg-[#243F5B] text-white border border-[#C5A15B]/40' : 'bg-white text-slate-600 border border-slate-200'
+                  }`}>
+                    {d.badge}
+                  </span>
+                </div>
+                <div>
+                  <h4 className={`text-[11px] font-bold ${isSelected ? 'text-white' : 'text-[#14263D]'}`}>
+                    {d.title}
+                  </h4>
+                  <p className={`text-[10px] leading-snug mt-1 ${isSelected ? 'text-slate-300' : 'text-[#64748B]'}`}>
+                    {d.desc}
+                  </p>
+                </div>
+                <div className="pt-1">
+                  <span className={`text-[9px] font-semibold block ${isSelected ? 'text-[#C5A15B]' : 'text-slate-400'}`}>
+                    {isSelected ? '✓ Seleccionado' : 'Elegir'}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Botón de Ingreso a Sala */}

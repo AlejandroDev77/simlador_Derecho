@@ -1,6 +1,7 @@
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL;
 const API_BASE_URL = (rawBaseUrl && !rawBaseUrl.includes(':8000') ? rawBaseUrl : 'http://localhost:8001').replace(/\/$/, '');
 
+
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: BodyInit | object | null
 }

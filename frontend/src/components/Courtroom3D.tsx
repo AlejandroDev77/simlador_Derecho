@@ -11,6 +11,7 @@ interface Courtroom3DProps {
   activeSpeakerName?: string;
   isSpeakingAudio?: boolean;
   participants?: Participant[];
+  isCinematic?: boolean;
 }
 
 type CameraPreset = 'auto' | 'general' | 'judge' | 'plaintiff' | 'defendant' | 'witness' | 'first_person';
@@ -20,7 +21,8 @@ export const Courtroom3D: React.FC<Courtroom3DProps> = ({
   userRole = 'abogado_demandante',
   activeSpeakerName,
   isSpeakingAudio = false,
-  participants = []
+  participants = [],
+  isCinematic = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [loading3D, setLoading3D] = useState(true);
@@ -1401,128 +1403,122 @@ export const Courtroom3D: React.FC<Courtroom3DProps> = ({
         </div>
       )}
 
-      {/* Indicador de Orador Activo en la esquina superior izquierda */}
-      <div className="absolute top-3.5 left-3.5 flex items-center space-x-2 pointer-events-none z-10">
-        <span className="px-3 py-1.5 rounded-xl bg-stone-900/90 border border-stone-700 text-xs text-amber-400 font-bold backdrop-blur-md shadow-lg flex items-center space-x-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Órgano Judicial de Bolivia • Sala Nº 1</span>
-        </span>
-        {activeSpeakerName && (
-          <span className="px-3 py-1.5 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold shadow-lg animate-pulse flex items-center space-x-1.5">
-            <Volume2 className="w-3.5 h-3.5" />
-            <span>Orador: {activeSpeakerName}</span>
+      {/* Indicador de Orador Activo en la esquina superior izquierda (solo en modo estándar) */}
+      {!isCinematic && (
+        <div className="absolute top-3 left-3 flex items-center space-x-2 pointer-events-none z-10 max-w-[35%] sm:max-w-[45%] overflow-hidden">
+          <span className="px-2.5 py-1 rounded-xl bg-stone-900/90 border border-stone-700 text-[11px] text-amber-400 font-bold backdrop-blur-md shadow-md flex items-center space-x-1.5 truncate">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="hidden sm:inline shrink-0">Sala Nº 1</span>
+            {activeSpeakerName && (
+              <span className="text-white font-medium truncate">• {activeSpeakerName}</span>
+            )}
           </span>
-        )}
-      </div>
-
-      {/* Controles Superiores Derechos: Iluminación y Ángulos de Cámara */}
-      <div className="absolute top-3.5 right-3.5 flex items-center space-x-2 z-10">
-        {/* Toggle de Iluminación de Sala */}
-        <button
-          onClick={() => setBrightLighting(!brightLighting)}
-          className={`p-2 rounded-xl border backdrop-blur-md transition-all shadow-md flex items-center space-x-1.5 text-xs font-semibold cursor-pointer ${
-            brightLighting
-              ? 'bg-[#14263D]/90 border-[#C5A15B]/50 text-[#C5A15B]'
-              : 'bg-[#14263D]/80 border-[#243F5B] text-slate-300 hover:text-white'
-          }`}
-          title={brightLighting ? 'Iluminación Clara' : 'Iluminación Suave'}
-        >
-          {brightLighting ? <Sun className="w-4 h-4 text-[#C5A15B]" /> : <Moon className="w-4 h-4 text-slate-400" />}
-          <span className="hidden sm:inline">{brightLighting ? 'Luz Clara' : 'Luz Suave'}</span>
-        </button>
-
-        {/* Selector de Ángulos de Cámara */}
-        <div className="flex items-center space-x-1 bg-[#14263D]/90 backdrop-blur-md p-1 rounded-xl border border-[#243F5B] shadow-lg">
-          <button
-            onClick={() => handleSelectPreset('auto')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              activePreset === 'auto'
-                ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
-                : 'text-slate-200 hover:text-white hover:bg-[#243F5B]'
-            }`}
-            title="Auto-director procesal: enfoca automáticamente al orador activo"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Enfoque Automático</span>
-          </button>
-
-          <button
-            onClick={() => handleSelectPreset('general')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              activePreset === 'general'
-                ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
-                : 'text-slate-200 hover:text-white hover:bg-[#243F5B]'
-            }`}
-            title="Vista panorámica de la Sala"
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Sala General</span>
-          </button>
-
-          <button
-            onClick={() => handleSelectPreset('judge')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              activePreset === 'judge'
-                ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
-                : 'text-slate-200 hover:text-white hover:bg-[#243F5B]'
-            }`}
-            title="Estrado del Tribunal / Magistrado"
-          >
-            <Scale className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Tribunal</span>
-          </button>
-
-          <button
-            onClick={() => handleSelectPreset('plaintiff')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              activePreset === 'plaintiff'
-                ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
-                : 'text-slate-200 hover:text-white hover:bg-[#243F5B]'
-            }`}
-            title="Mesa de la Acusación"
-          >
-            <User className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Acusación</span>
-          </button>
-
-          <button
-            onClick={() => handleSelectPreset('defendant')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              activePreset === 'defendant'
-                ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
-                : 'text-slate-200 hover:text-white hover:bg-[#243F5B]'
-            }`}
-            title="Mesa de la Defensa"
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Defensa</span>
-          </button>
-
-          <button
-            onClick={() => handleSelectPreset('first_person')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
-              activePreset === 'first_person'
-                ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
-                : 'text-slate-200 hover:text-white hover:bg-[#243F5B]'
-            }`}
-            title="Perspectiva subjetiva desde tu posición procesal"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Mi Posición</span>
-          </button>
         </div>
-      </div>
+      )}
 
-      {/* Guía de Controles y Navegación Libre */}
-      <div className="absolute bottom-3 left-3 bg-[#14263D]/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-[#243F5B] text-[11px] text-slate-300 pointer-events-none z-10 flex items-center space-x-3 shadow-lg">
-        <span><strong>W/A/S/D</strong>: Desplazamiento</span>
-        <span>•</span>
-        <span><strong>Q/E</strong>: Altura</span>
-        <span>•</span>
-        <span><strong>Arrastrar</strong>: Orbitar 360°</span>
-        <span>•</span>
-        <span><strong>Rueda</strong>: Distancia focal</span>
-      </div>
+      {/* Controles Superiores Derechos: Iluminación y Ángulos de Cámara (compactos para evitar solapamientos) */}
+      {!isCinematic && (
+        <div className="absolute top-3 right-3 flex items-center space-x-1.5 z-10 shrink-0">
+          {/* Toggle de Iluminación de Sala */}
+          <button
+            onClick={() => setBrightLighting(!brightLighting)}
+            className={`p-1.5 sm:p-2 rounded-xl border backdrop-blur-md transition-all shadow-md flex items-center space-x-1 text-xs font-semibold cursor-pointer ${
+              brightLighting
+                ? 'bg-[#14263D]/90 border-[#C5A15B]/50 text-[#C5A15B]'
+                : 'bg-[#14263D]/80 border-[#243F5B] text-slate-300 hover:text-white'
+            }`}
+            title={brightLighting ? 'Iluminación Clara' : 'Iluminación Suave'}
+          >
+            {brightLighting ? <Sun className="w-3.5 h-3.5 text-[#C5A15B]" /> : <Moon className="w-3.5 h-3.5 text-slate-400" />}
+          </button>
+
+          {/* Selector de Ángulos de Cámara Compacto */}
+          <div className="flex items-center space-x-0.5 bg-[#14263D]/90 backdrop-blur-md p-1 rounded-xl border border-[#243F5B] shadow-md">
+            <button
+              onClick={() => handleSelectPreset('auto')}
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center cursor-pointer ${
+                activePreset === 'auto'
+                  ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-[#243F5B]'
+              }`}
+              title="Enfoque Automático al orador activo"
+            >
+              <Camera className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset('general')}
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center cursor-pointer ${
+                activePreset === 'general'
+                  ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-[#243F5B]'
+              }`}
+              title="Vista General Panorámica"
+            >
+              <Compass className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset('judge')}
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center cursor-pointer ${
+                activePreset === 'judge'
+                  ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-[#243F5B]'
+              }`}
+              title="Estrado del Tribunal"
+            >
+              <Scale className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset('plaintiff')}
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center cursor-pointer ${
+                activePreset === 'plaintiff'
+                  ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-[#243F5B]'
+              }`}
+              title="Mesa de la Acusación"
+            >
+              <User className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset('defendant')}
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center cursor-pointer ${
+                activePreset === 'defendant'
+                  ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-[#243F5B]'
+              }`}
+              title="Mesa de la Defensa"
+            >
+              <Shield className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => handleSelectPreset('first_person')}
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center cursor-pointer ${
+                activePreset === 'first_person'
+                  ? 'bg-[#C5A15B] text-[#14263D] shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-[#243F5B]'
+              }`}
+              title="Perspectiva subjetiva desde tu posición procesal"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Guía de Controles y Navegación Libre (discreta en esquina superior izquierda debajo del badge) */}
+      {!isCinematic && (
+        <div className="absolute top-11 left-3 bg-[#14263D]/80 backdrop-blur-md px-2 py-0.5 rounded-lg border border-[#243F5B]/70 text-[9px] text-slate-300 pointer-events-none z-10 hidden md:flex items-center space-x-1.5 shadow-sm opacity-60">
+          <span><strong>Arrastrar</strong>: Orbitar</span>
+          <span>•</span>
+          <span><strong>Rueda</strong>: Zoom</span>
+          <span>•</span>
+          <span><strong>W/A/S/D</strong>: Mover</span>
+        </div>
+      )}
     </div>
   );
 };

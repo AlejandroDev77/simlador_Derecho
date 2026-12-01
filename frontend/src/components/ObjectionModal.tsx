@@ -22,7 +22,7 @@ export const ObjectionModal: React.FC<ObjectionModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn">
+    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[70] flex items-center justify-center p-4 animate-fadeIn">
       <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl relative">
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">

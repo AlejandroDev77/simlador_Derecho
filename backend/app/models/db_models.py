@@ -33,6 +33,7 @@ class SimulationSessionModel(Base):
     user_role = Column(String(50), nullable=False)
     current_stage = Column(String(50), default="introduccion_juez")
     status = Column(String(50), default="en_curso")
+    duration_minutes = Column(Integer, default=5, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

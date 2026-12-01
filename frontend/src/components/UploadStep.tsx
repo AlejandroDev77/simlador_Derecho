@@ -1,23 +1,43 @@
-import React from 'react';
-import { Gavel, Upload, Scale, BookOpen, Shield, FileText } from './Icons';
+import React, { useState } from 'react';
+import { Gavel, Upload, Scale, BookOpen, Shield, FileText, Camera } from './Icons';
+import { DocumentScannerModal } from './DocumentScannerModal';
 
 interface UploadStepProps {
   loading: boolean;
   onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onLoadExample: () => void;
+  onDirectFileSelected?: (file: File) => void;
 }
 
 export const UploadStep: React.FC<UploadStepProps> = ({
   loading,
   onFileUpload,
-  onLoadExample
+  onLoadExample,
+  onDirectFileSelected
 }) => {
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  const handleScannedPdfComplete = (pdfFile: File) => {
+    setIsScannerOpen(false);
+    if (onDirectFileSelected) {
+      onDirectFileSelected(pdfFile);
+    } else {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(pdfFile);
+      const syntheticEvent = {
+        target: {
+          files: dataTransfer.files
+        }
+      } as unknown as React.ChangeEvent<HTMLInputElement>;
+      onFileUpload(syntheticEvent);
+    }
+  };
   return (
-    <div className="max-w-3xl mx-auto my-auto w-full px-4 font-sans">
-      <div className="bg-white border border-[#E2E8F0] rounded-3xl p-8 sm:p-12 shadow-xl text-center space-y-6 relative overflow-hidden">
+    <div className="max-w-3xl mx-auto my-auto w-full px-2 sm:px-4 font-sans">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl p-5 sm:p-12 shadow-xl text-center space-y-4 sm:space-y-6 relative overflow-hidden">
         {/* Insignia central institucional */}
-        <div className="w-20 h-20 mx-auto rounded-2xl bg-[#14263D] border-2 border-[#C5A15B]/60 flex items-center justify-center text-[#C5A15B] shadow-lg">
-          <Gavel className="w-10 h-10 text-[#C5A15B]" />
+        <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-2xl bg-[#14263D] border-2 border-[#C5A15B]/60 flex items-center justify-center text-[#C5A15B] shadow-lg">
+          <Gavel className="w-8 h-8 sm:w-10 sm:h-10 text-[#C5A15B]" />
         </div>
 
         <div>
@@ -66,6 +86,21 @@ export const UploadStep: React.FC<UploadStepProps> = ({
             disabled={loading}
           />
         </label>
+
+        {/* Botón de Escaneo con Cámara */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => setIsScannerOpen(true)}
+            disabled={loading}
+            className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-[#243F5B] hover:bg-[#1C3554] text-white border border-[#C5A15B]/60 text-xs font-bold transition-all flex items-center justify-center space-x-2.5 shadow-md cursor-pointer disabled:opacity-50 group"
+          >
+            <div className="p-1 rounded-lg bg-white/10 group-hover:bg-white/20 transition-colors">
+              <Camera className="w-4 h-4 text-[#C5A15B]" />
+            </div>
+            <span>Escanear Documento con Cámara (Múltiples Fotos / PDF)</span>
+          </button>
+        </div>
 
         {/* Carga Rápida de Expediente Penal de Ejemplo */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
@@ -118,6 +153,13 @@ export const UploadStep: React.FC<UploadStepProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Modal de Escaneo de Documento con Cámara */}
+      <DocumentScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onComplete={handleScannedPdfComplete}
+      />
     </div>
   );
 };

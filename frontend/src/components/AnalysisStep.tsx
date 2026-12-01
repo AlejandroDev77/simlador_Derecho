@@ -225,7 +225,7 @@ export const AnalysisStep: React.FC<AnalysisStepProps> = ({
         /* ======================================================== */
         /* EXPEDIENTE ANALIZADO: VISTA DEFINITIVA DE LAS 3 COLUMNAS */
         /* ======================================================== */
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1 overflow-y-auto pr-1">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 flex-1 pr-1">
           {/* Columna 1: Carátula y Resumen */}
           <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 space-y-4 shadow-sm flex flex-col">
             <h3 className="text-xs font-bold text-[#14263D] uppercase tracking-wide flex items-center space-x-2 border-b border-[#E2E8F0] pb-3">

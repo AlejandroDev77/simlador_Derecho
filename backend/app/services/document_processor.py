@@ -23,6 +23,15 @@ class DocumentProcessorService:
             cleaned_text = re.sub(r'[ \t]+', ' ', extracted)
             cleaned_text = re.sub(r'\n{3,}', '\n\n', cleaned_text).strip()
 
+            # Si la página proviene de un escaneo fotográfico sin capa de texto digital
+            if len(cleaned_text.strip()) < 30 and hasattr(page, 'images') and len(page.images) > 0:
+                try:
+                    ocr_text = DocumentProcessorService._ocr_page_images(page.images)
+                    if ocr_text:
+                        cleaned_text = ocr_text
+                except Exception as e:
+                    print(f"Aviso OCR en página {page_num}: {e}")
+
             pages_content.append({
                 "page": page_num,
                 "text": cleaned_text,
@@ -34,6 +43,48 @@ class DocumentProcessorService:
 
         full_text = "\n\n".join(full_text_list)
         return full_text, pages_content
+
+    @staticmethod
+    def _ocr_page_images(images) -> str:
+        import base64
+        from openai import OpenAI
+        from app.core.config import settings
+
+        if not settings.OPENAI_API_KEY:
+            return ""
+
+        client = OpenAI(api_key=settings.OPENAI_API_KEY)
+        img = images[0]
+        base64_img = base64.b64encode(img.data).decode("utf-8")
+        
+        response = client.chat.completions.create(
+            model=settings.OPENAI_MODEL or "gpt-4o-mini",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                "Eres un perito judicial especializado en digitalización de expedientes judiciales. "
+                                "Transcribe de forma fiel, exhaustiva y exacta todo el texto contenido en esta imagen del documento escaneado. "
+                                "Conserva nombres de partes, números de folios, fechas, hechos, artículos citados y petitorios. "
+                                "Devuelve exclusivamente el texto transcrito sin preámbulos ni notas adicionales."
+                            )
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:image/jpeg;base64,{base64_img}"
+                            }
+                        }
+                    ]
+                }
+            ],
+            max_tokens=2500,
+            temperature=0.1
+        )
+        return (response.choices[0].message.content or "").strip()
 
     @staticmethod
     def extract_text_from_docx(file_bytes: bytes) -> Tuple[str, List[Dict[str, Any]]]:

@@ -117,6 +117,7 @@ class SimulationSessionState(BaseModel):
     current_stage: ProceduralStage
     status: SimulationStatus
     interventions_count: int
+    duration_minutes: Optional[int] = 5
     created_at: datetime
     updated_at: datetime
 

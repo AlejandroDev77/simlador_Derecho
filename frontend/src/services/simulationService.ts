@@ -8,7 +8,10 @@ import type {
   Evidence,
   Intervention,
   AcademicEvaluation,
-  TrialProgressInfo
+  TrialProgressInfo,
+  SimulationHistoryItem,
+  SimulationDetailResponse,
+  SimulationAnalyticsResponse
 } from '../types';
 
 export interface StartSimulationResponse {
@@ -51,10 +54,11 @@ export interface DecisionResponse {
 }
 
 export const simulationService = {
-  startSimulation: async (caseId: string, userRole: LegalRole): Promise<StartSimulationResponse> => {
+  startSimulation: async (caseId: string, userRole: LegalRole, durationMinutes: number = 5): Promise<StartSimulationResponse> => {
     return apiClient.post<StartSimulationResponse>('/simulations/start', {
       case_id: caseId,
-      user_role: userRole
+      user_role: userRole,
+      duration_minutes: durationMinutes
     });
   },
 
@@ -98,5 +102,21 @@ export const simulationService = {
     }
     const blob = await res.blob();
     return URL.createObjectURL(blob);
+  },
+
+  getHistory: async (): Promise<{ total: number; history: SimulationHistoryItem[] }> => {
+    return apiClient.get<{ total: number; history: SimulationHistoryItem[] }>('/simulations/history/all');
+  },
+
+  getHistoryDetail: async (sessionId: string): Promise<SimulationDetailResponse> => {
+    return apiClient.get<SimulationDetailResponse>(`/simulations/history/${sessionId}/detail`);
+  },
+
+  getAnalytics: async (): Promise<SimulationAnalyticsResponse> => {
+    return apiClient.get<SimulationAnalyticsResponse>('/simulations/history/reports/analytics');
+  },
+
+  deleteHistoryItem: async (sessionId: string): Promise<{ message: string; id: string }> => {
+    return apiClient.delete<{ message: string; id: string }>(`/simulations/history/${sessionId}`);
   }
 };

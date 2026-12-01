@@ -9,6 +9,7 @@ import { RoleSelectStep } from './components/RoleSelectStep';
 import { CourtroomStep } from './components/CourtroomStep';
 import { ObjectionModal } from './components/ObjectionModal';
 import { EvaluationStep } from './components/EvaluationStep';
+import { HistoryStep } from './components/HistoryStep';
 import { playGavelStrike } from './utils/audio';
 import { caseService } from './services/caseService';
 import type { UploadCaseResponse } from './services/caseService';
@@ -136,6 +137,7 @@ export default function App() {
   const [previousStep, setPreviousStep] = useState<Step>('upload');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Estados del Expediente
   const [caseFile, setCaseFile] = useState<UploadCaseResponse | null>(null);
@@ -144,6 +146,7 @@ export default function App() {
 
   // Estados de Simulación
   const [selectedRole, setSelectedRole] = useState<LegalRole>('abogado_demandante');
+  const [selectedDuration, setSelectedDuration] = useState<number>(5);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [simState, setSimState] = useState<SimulationStateResponse | null>(null);
   const [currentIntervention, setCurrentIntervention] = useState<Intervention | null>(null);
@@ -217,14 +220,21 @@ export default function App() {
   };
 
   const handleNavigateSettings = () => {
-    if (currentStep !== 'settings') {
+    if (currentStep !== 'settings' && currentStep !== 'history') {
       setPreviousStep(currentStep);
     }
     setCurrentStep('settings');
   };
 
+  const handleNavigateHistory = () => {
+    if (currentStep !== 'settings' && currentStep !== 'history') {
+      setPreviousStep(currentStep);
+    }
+    setCurrentStep('history');
+  };
+
   const handleNavigateSimulation = () => {
-    if (currentStep === 'settings') {
+    if (currentStep === 'settings' || currentStep === 'history') {
       setCurrentStep(previousStep || 'upload');
     }
   };
@@ -464,6 +474,23 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
     }
   };
 
+  // Carga directa de archivo (desde escáner de fotos/cámara)
+  const handleUploadDirectFile = async (file: File) => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await caseService.uploadCase(file);
+      setCaseFile(res);
+      setPreviousStep('analysis');
+      setCurrentStep('analysis');
+      await handleRunAnalysis(res.id);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Error al procesar el archivo del expediente.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Ejecutar Análisis
   const handleRunAnalysis = async (cId: string) => {
     setLoading(true);
@@ -485,7 +512,7 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
     setErrorMessage(null);
     try {
       playGavelStrike();
-      const res = await simulationService.startSimulation(caseFile.id, selectedRole);
+      const res = await simulationService.startSimulation(caseFile.id, selectedRole, selectedDuration);
       setSessionId(res.session_id);
       setCurrentIntervention(res.initial_intervention);
       const stateRes = await simulationService.getSimulationState(res.session_id);
@@ -651,7 +678,10 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
       <Sidebar
         currentStep={currentStep}
         onNavigateSimulation={handleNavigateSimulation}
+        onNavigateHistory={handleNavigateHistory}
         onNavigateSettings={handleNavigateSettings}
+        isOpenMobile={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
         ttsEnabled={ttsEnabled}
         onToggleTts={() => {
           if (ttsEnabled) {
@@ -676,6 +706,7 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
         <Header
           currentStep={currentStep}
           caseTitle={analysis?.case_number || caseFile?.filename}
+          onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
         />
 
         {/* Alerta de Error si ocurre */}
@@ -695,12 +726,13 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
         )}
 
         {/* Contenido Principal con Scroll Vertical (overflow-y-auto) */}
-        <main className={`flex-1 flex flex-col ${currentStep === 'courtroom' ? 'p-2 sm:p-4 pb-8' : 'p-4 sm:p-6'} overflow-y-auto min-h-0`}>
+        <main className={`flex-1 flex flex-col ${currentStep === 'courtroom' ? 'p-1.5 sm:p-3 md:p-4 pb-6' : 'p-3 sm:p-4 md:p-6'} overflow-y-auto min-h-0`}>
           {currentStep === 'upload' && (
             <UploadStep
               loading={loading}
               onFileUpload={handleFileUpload}
               onLoadExample={handleLoadExampleCase}
+              onDirectFileSelected={handleUploadDirectFile}
             />
           )}
 
@@ -720,6 +752,8 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
             <RoleSelectStep
               selectedRole={selectedRole}
               onSelectRole={setSelectedRole}
+              selectedDuration={selectedDuration}
+              onSelectDuration={setSelectedDuration}
               loading={loading}
               onStartSimulation={handleStartSimulation}
               participants={analysis?.identified_participants}
@@ -777,6 +811,13 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
               onReturnToSimulation={handleNavigateSimulation}
               onResetSimulation={handleReset}
               isSimulating={Boolean(sessionId && currentStep !== 'evaluation')}
+            />
+          )}
+
+          {currentStep === 'history' && (
+            <HistoryStep
+              onBackToSimulation={handleNavigateSimulation}
+              onStartNewCase={handleReset}
             />
           )}
         </main>

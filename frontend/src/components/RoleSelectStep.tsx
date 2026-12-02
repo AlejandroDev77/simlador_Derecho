@@ -1,5 +1,5 @@
 import React from 'react';
-import { Gavel, CheckCircle2, Shield, User, Scale, AlertTriangle, Clock } from './Icons';
+import { Gavel, CheckCircle2, Shield, User, Scale, Clock } from './Icons';
 import type { LegalRole, Participant } from '../types';
 
 interface RoleSelectStepProps {
@@ -34,7 +34,6 @@ export const RoleSelectStep: React.FC<RoleSelectStepProps> = ({
 
   const plaintiffCounselFemale = plaintiffCounsel?.gender === 'female';
   const defenseCounselFemale = defenseCounsel?.gender === 'female';
-  const judgeFemale = judgeParticipant?.gender === 'female';
 
   const plaintiffRoleTitle = plaintiffCounselFemale
     ? 'Abogada del Demandante / Acusación'
@@ -72,10 +71,10 @@ export const RoleSelectStep: React.FC<RoleSelectStepProps> = ({
     },
     {
       role: 'juez',
-      title: judgeFemale ? 'Jueza Presidente del Tribunal' : 'Juez Presidente del Tribunal',
+      title: 'Juez Presidente del Tribunal',
       stagePosition: 'Estrado Presidencial Central',
       detectedPerson: judgeParticipant?.name,
-      detectedGender: judgeParticipant ? (judgeFemale ? 'Mujer (Voz Femenina)' : 'Hombre (Voz Masculina)') : undefined,
+      detectedGender: judgeParticipant ? 'Voz Masculina Permanente (Tribunal)' : undefined,
       desc: 'Dirigirás la vista oral plenaria, moderarás las intervenciones de las partes, resolverás objeciones y dictarás el veredicto final.',
       icon: Scale
     }
@@ -91,23 +90,8 @@ export const RoleSelectStep: React.FC<RoleSelectStepProps> = ({
         </div>
         <h2 className="text-2xl font-bold text-[#14263D]">Asignación de Rol en Audiencia</h2>
         <p className="text-xs text-[#64748B] max-w-lg mx-auto leading-relaxed">
-          Seleccione la posición procesal que ejercerá en estrados. Los restantes intervinientes comparecerán de forma autónoma respetando las constancias del expediente.
+          Seleccione la posición procesal que ejercerá en estrados. Las demás partes y letrados comparecerán conforme a las constancias del expediente.
         </p>
-      </div>
-
-      {/* Tarjeta de Alerta Institucional: Exclusividad de 3 Roles en Demo */}
-      <div className="p-4 bg-[#F5F3EF] border-l-4 border-[#C5A15B] rounded-r-2xl flex items-start space-x-3 text-xs shadow-xs">
-        <AlertTriangle className="w-5 h-5 text-[#C5A15B] shrink-0 mt-0.5" />
-        <div className="space-y-1 text-[#334155]">
-          <strong className="block text-[#14263D] font-bold text-[11px] uppercase tracking-wider">
-            Aviso de Disponibilidad Procesal • Versión Demostración
-          </strong>
-          <p className="leading-relaxed text-[11.5px]">
-            Esta versión de prueba cuenta con <strong>3 roles procesales activos y simulables</strong> en sala: 
-            <em> Abogado de la Acusación</em>, <em>Abogada de la Defensa</em> y <em>Juez Presidente del Tribunal</em>. 
-            Las partes materiales (demandante y demandado) comparecen en estrados asistidos por sus letrados.
-          </p>
-        </div>
       </div>
 
       {/* Cuadrícula de los 3 Roles Simulables */}

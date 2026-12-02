@@ -96,10 +96,15 @@ class LLMService:
     def _infer_gender(cls, name: str, role_val: str = "", description: str = "", llm_gender: Optional[str] = None) -> str:
         """
         Determina con precisión el género ('male' o 'female') priorizando:
+        0) El rol de Juez siempre conserva voz y representación masculina en el tribunal.
         1) Títulos personales explícitos en el nombre (Dra./Doña/Abogada vs Dr./Don/Abogado).
         2) Primer y segundo nombre (sin contaminar por apellidos ni por la descripción del cliente/contraparte).
         3) El género detectado por el LLM para nombres poco comunes.
         """
+        norm_role = (role_val.value if hasattr(role_val, "value") else str(role_val or "")).lower()
+        if norm_role == LegalRole.JUEZ.value or "juez" in norm_role:
+            return "male"
+
         raw_name = (name or "").strip()
         # Quitar paréntesis tipo "(Abogado de la parte demandada)" para no contaminar el nombre
         clean_name = re.sub(r'\(.*?\)', ' ', raw_name).strip()

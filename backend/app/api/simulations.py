@@ -15,6 +15,7 @@ from app.models.schemas import (
     Participant, UserDecisionInput
 )
 from app.services.llm_service import LLMService
+from app.api.cases import get_case_file_path
 
 router = APIRouter(prefix="/simulations", tags=["Simulaciones"])
 llm_service = LLMService()
@@ -71,8 +72,11 @@ def calculate_trial_progress(session: SimulationSessionModel) -> dict:
 def resolve_speaker_gender(speaker_name: str, speaker_role: str = "", participants: list = None) -> str:
     """
     Determina si la voz del orador debe ser femenina o masculina basándose en nombre, rol exacto en el expediente o rasgos lingüísticos.
+    El Juez siempre utiliza voz masculina en todos los casos.
     """
     norm_role = (speaker_role or "").lower()
+    if norm_role == LegalRole.JUEZ.value or "juez" in norm_role:
+        return "male"
     if norm_role == "abogado_defensor":
         norm_role = LegalRole.ABOGADO_DEMANDADO.value
 
@@ -315,10 +319,12 @@ def get_simulation_state(
 
     return {
         "session_id": session.id,
+        "case_file_id": session.case_file_id,
         "case_title": case_analysis.case_title,
         "user_role": session.user_role,
         "current_stage": session.current_stage,
         "status": session.status,
+        "duration_minutes": session.duration_minutes or 5,
         "progress_info": calculate_trial_progress(session),
         "participants": [p.model_dump() for p in normalized_participants],
         "facts": [f.model_dump() for f in case_analysis.facts],
@@ -1018,6 +1024,7 @@ def get_simulations_history(db: Session = Depends(get_db)):
             "user_role": s.user_role,
             "status": s.status,
             "current_stage": s.current_stage,
+            "duration_minutes": s.duration_minutes or 5,
             "created_at": s.created_at.isoformat() if s.created_at else None,
             "updated_at": s.updated_at.isoformat() if s.updated_at else None,
             "total_interventions": len(s.interventions) if s.interventions else 0,
@@ -1150,24 +1157,36 @@ def get_simulation_detail(session_id: str, db: Session = Depends(get_db)):
             "created_at": ev.created_at.isoformat() if ev.created_at else None
         }
 
+    cf = session.case_file
+    has_original = bool(cf and get_case_file_path(cf.id, cf.file_type).exists())
+
     return {
         "session": {
             "id": session.id,
+            "case_file_id": session.case_file_id,
             "user_role": session.user_role,
             "status": session.status,
             "current_stage": session.current_stage,
+            "duration_minutes": session.duration_minutes or 5,
             "created_at": session.created_at.isoformat() if session.created_at else None,
             "updated_at": session.updated_at.isoformat() if session.updated_at else None,
         },
         "case": {
-            "id": session.case_file.id if session.case_file else None,
-            "filename": session.case_file.filename if session.case_file else "Desconocido",
+            "id": cf.id if cf else None,
+            "filename": cf.filename if cf else "Desconocido",
+            "file_type": cf.file_type if cf else "pdf",
+            "file_size": cf.file_size if cf else 0,
+            "page_count": cf.page_count if cf else 0,
+            "has_original_file": has_original,
+            "pages": (cf.extracted_text_by_pages or []) if cf else [],
             "case_title": analysis_data.get("case_title", "Causa Judicial"),
             "case_number": analysis_data.get("case_number", "N/D"),
             "process_type": analysis_data.get("process_type", "Ordinario"),
             "jurisdiction": analysis_data.get("jurisdiction", "Tribunal Departamental"),
             "summary": analysis_data.get("summary", ""),
             "legal_provisions": analysis_data.get("legal_provisions", []),
+            "facts": analysis_data.get("facts", []),
+            "evidences": analysis_data.get("evidences", []),
             "facts_count": len(analysis_data.get("facts", [])),
             "evidences_count": len(analysis_data.get("evidences", []))
         },

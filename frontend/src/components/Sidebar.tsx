@@ -180,10 +180,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
 
-          {/* Insignia de seguridad y validez formal */}
-          <div className="px-3 py-1.5 flex items-center space-x-2 text-[10px] text-slate-400">
-            <Shield className="w-3 h-3 text-[#C5A15B] shrink-0" />
-            <span className="truncate">Entorno Judicial Reservado</span>
+          {/* Insignia de seguridad y derechos reservados Jurissim */}
+          <div className="px-3 pt-1.5 pb-0.5 border-t border-[#243F5B]/60 space-y-1">
+            <div className="flex items-center space-x-2 text-[10px] text-slate-400">
+              <Shield className="w-3 h-3 text-[#C5A15B] shrink-0" />
+              <span className="truncate">Entorno Judicial Reservado</span>
+            </div>
+            <div className="text-[10px] text-slate-400/90 leading-tight">
+              <span className="font-bold text-[#C5A15B]">Jurissim</span> • © {new Date().getFullYear()} Todos los derechos reservados
+            </div>
           </div>
         </div>
       </aside>

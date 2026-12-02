@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Volume2, Sparkles, Sun, Moon, Camera, Scale, Shield, User, Eye, Compass } from './Icons';
+import { Volume2, Sun, Moon, Camera, Scale, Shield, User, Eye, Compass } from './Icons';
 import type { Participant } from '../types';
 
 interface Courtroom3DProps {
@@ -1385,7 +1385,13 @@ export const Courtroom3D: React.FC<Courtroom3DProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[480px] xl:min-h-[580px] rounded-2xl overflow-hidden border border-stone-800 bg-stone-950 shadow-2xl">
+    <div
+      className={`relative w-full h-full overflow-hidden bg-stone-950 ${
+        isCinematic
+          ? 'min-h-0 rounded-none border-0'
+          : 'min-h-[340px] sm:min-h-[440px] lg:min-h-[480px] xl:min-h-[580px] rounded-2xl border border-stone-800 shadow-2xl'
+      }`}
+    >
       {/* Contenedor WebGL */}
       <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
@@ -1395,8 +1401,8 @@ export const Courtroom3D: React.FC<Courtroom3DProps> = ({
           <div className="w-12 h-12 border-3 border-amber-500 border-t-transparent rounded-full animate-spin" />
           <div className="text-center">
             <h4 className="text-sm font-bold text-stone-100 flex items-center justify-center space-x-2">
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              <span>Construyendo Sala de Audiencias</span>
+              <Scale className="w-4 h-4 text-amber-400" />
+              <span>Preparando Sala de Audiencias</span>
             </h4>
             <p className="text-xs text-stone-400 mt-1">{modelStatus}</p>
           </div>

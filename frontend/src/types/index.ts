@@ -143,6 +143,7 @@ export interface SimulationHistoryItem {
   user_role: string;
   status: string;
   current_stage: string;
+  duration_minutes?: number;
   created_at: string | null;
   updated_at: string | null;
   total_interventions: number;
@@ -187,24 +188,40 @@ export interface SimulationDetailEvaluation {
   created_at: string | null;
 }
 
+export interface CasePageItem {
+  page: number;
+  text: string;
+  char_count?: number;
+  is_empty?: boolean;
+}
+
 export interface SimulationDetailResponse {
   session: {
     id: string;
+    case_file_id?: string;
     user_role: string;
     status: string;
     current_stage: string;
+    duration_minutes?: number;
     created_at: string | null;
     updated_at: string | null;
   };
   case: {
     id: string | null;
     filename: string;
+    file_type?: string;
+    file_size?: number;
+    page_count?: number;
+    has_original_file?: boolean;
+    pages?: CasePageItem[];
     case_title: string;
     case_number: string;
     process_type: string;
     jurisdiction: string;
     summary: string;
     legal_provisions: string[];
+    facts?: Fact[];
+    evidences?: Evidence[];
     facts_count: number;
     evidences_count: number;
   };

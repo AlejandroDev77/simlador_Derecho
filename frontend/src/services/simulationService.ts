@@ -1,4 +1,4 @@
-import { apiClient } from './apiClient';
+import { apiClient, API_BASE_URL } from './apiClient';
 import type {
   LegalRole,
   ProceduralStage,
@@ -27,10 +27,12 @@ export interface StartSimulationResponse {
 
 export interface SimulationStateResponse {
   session_id: string;
+  case_file_id?: string;
   case_title: string;
   user_role: LegalRole;
   current_stage: ProceduralStage;
   status: SimulationStatus;
+  duration_minutes?: number;
   participants: Participant[];
   facts: Fact[];
   evidences: Evidence[];
@@ -85,9 +87,7 @@ export const simulationService = {
     text: string,
     options?: { voice?: string; gender?: string; speed?: number }
   ): Promise<string> => {
-    const rawBaseUrl = import.meta.env.VITE_API_BASE_URL;
-    const baseUrl = (rawBaseUrl && !rawBaseUrl.includes(':8000') ? rawBaseUrl : 'http://localhost:8001').replace(/\/$/, '');
-    const res = await fetch(`${baseUrl}/simulations/speech`, {
+    const res = await fetch(`${API_BASE_URL}/simulations/speech`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

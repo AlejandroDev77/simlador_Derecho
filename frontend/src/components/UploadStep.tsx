@@ -1,19 +1,33 @@
 import React, { useState } from 'react';
-import { Gavel, Upload, Scale, BookOpen, Shield, FileText, Camera } from './Icons';
+import { Gavel, Upload, Scale, BookOpen, Shield, FileText, Camera, Play, X } from './Icons';
 import { DocumentScannerModal } from './DocumentScannerModal';
+
+export interface ResumableSessionSummary {
+  sessionId: string;
+  caseTitle: string;
+  currentStage: string;
+  userRole: string;
+  interventionsCount: number;
+}
 
 interface UploadStepProps {
   loading: boolean;
   onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onLoadExample: () => void;
   onDirectFileSelected?: (file: File) => void;
+  resumableSession?: ResumableSessionSummary | null;
+  onResumeSession?: (sessionId: string) => void;
+  onDismissResumableSession?: () => void;
 }
 
 export const UploadStep: React.FC<UploadStepProps> = ({
   loading,
   onFileUpload,
   onLoadExample,
-  onDirectFileSelected
+  onDirectFileSelected,
+  resumableSession,
+  onResumeSession,
+  onDismissResumableSession
 }) => {
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
@@ -33,7 +47,51 @@ export const UploadStep: React.FC<UploadStepProps> = ({
     }
   };
   return (
-    <div className="max-w-3xl mx-auto my-auto w-full px-2 sm:px-4 font-sans">
+    <div className="max-w-3xl mx-auto my-auto w-full px-2 sm:px-4 font-sans space-y-4">
+      {/* Banner para Continuar Audiencia en Curso si el usuario recargó o salió */}
+      {resumableSession && onResumeSession && (
+        <div className="bg-[#14263D] border-2 border-[#C5A15B]/70 rounded-2xl p-4 sm:p-5 text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center space-x-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-[#C5A15B]">
+                Audiencia en curso detectada
+              </span>
+            </div>
+            <h3 className="text-sm font-bold text-white truncate">
+              {resumableSession.caseTitle}
+            </h3>
+            <p className="text-[11px] text-slate-300">
+              Etapa: <strong className="text-[#C5A15B] uppercase">{resumableSession.currentStage.replace(/_/g, ' ')}</strong>
+              {' • '}
+              {resumableSession.interventionsCount} intervenciones registradas
+            </p>
+          </div>
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onResumeSession(resumableSession.sessionId)}
+              disabled={loading}
+              className="px-4 py-2 rounded-xl bg-[#C5A15B] hover:bg-[#B38F48] text-[#14263D] text-xs font-extrabold flex items-center space-x-1.5 shadow-md cursor-pointer disabled:opacity-50"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Continuar donde quedé</span>
+            </button>
+            {onDismissResumableSession && (
+              <button
+                type="button"
+                onClick={onDismissResumableSession}
+                className="p-2 rounded-xl bg-[#243F5B] hover:bg-[#1C3554] text-slate-300 hover:text-white border border-white/10 cursor-pointer"
+                title="Descartar aviso"
+                aria-label="Descartar aviso"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl p-5 sm:p-12 shadow-xl text-center space-y-4 sm:space-y-6 relative overflow-hidden">
         {/* Insignia central institucional */}
         <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-2xl bg-[#14263D] border-2 border-[#C5A15B]/60 flex items-center justify-center text-[#C5A15B] shadow-lg">

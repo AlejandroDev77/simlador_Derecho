@@ -3,7 +3,7 @@ import { AlertCircle } from './components/Icons';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { SettingsStep } from './components/SettingsStep';
-import { UploadStep } from './components/UploadStep';
+import { UploadStep, type ResumableSessionSummary } from './components/UploadStep';
 import { AnalysisStep } from './components/AnalysisStep';
 import { RoleSelectStep } from './components/RoleSelectStep';
 import { CourtroomStep } from './components/CourtroomStep';
@@ -67,9 +67,13 @@ const SKIP_NAME_PREFIXES = new Set([
 
 function inferSpeakerGender(
   speakerName: string = '',
-  _speakerRole: string = '',
+  speakerRole: string = '',
   explicitGender?: string
 ): 'male' | 'female' {
+  const roleLower = (speakerRole || '').toLowerCase();
+  if (roleLower === 'juez' || roleLower.includes('juez')) {
+    return 'male';
+  }
   if (explicitGender === 'female' || explicitGender === 'male') return explicitGender;
   const cleanName = speakerName.replace(/\(.*?\)/g, ' ').trim();
   const norm = cleanName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -95,9 +99,9 @@ function resolveSpeakerVoice(
   const role = (speakerRole || '').toLowerCase();
   const name = (speakerName || '').toLowerCase();
 
-  // 1. Tribunal / Juez: Voz solemne masculina ('onyx') o femenina ('nova')
+  // 1. Tribunal / Juez: Siempre voz masculina solemne en todos los casos
   if (role === 'juez' || role.includes('juez') || name.includes('juez') || name.includes('magistrad')) {
-    return isFemale ? (settings.femaleVoice || 'nova') : (settings.maleVoice || 'onyx');
+    return settings.maleVoice || 'onyx';
   }
 
   // 2. Abogado Demandante / Acusación / Fiscal: Voz femenina ('nova') o masculina ('echo')
@@ -132,12 +136,17 @@ function resolveSpeakerVoice(
   return isFemale ? (settings.femaleVoice || 'nova') : (settings.maleVoice || 'onyx');
 }
 
+const ACTIVE_SESSION_STORAGE_KEY = 'jurissim_active_session_id';
+
 export default function App() {
   const [currentStep, setCurrentStep] = useState<Step>('upload');
   const [previousStep, setPreviousStep] = useState<Step>('upload');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  // Sesión reanudable detectada en localStorage
+  const [resumableSession, setResumableSession] = useState<ResumableSessionSummary | null>(null);
 
   // Estados del Expediente
   const [caseFile, setCaseFile] = useState<UploadCaseResponse | null>(null);
@@ -164,6 +173,40 @@ export default function App() {
   useEffect(() => {
     interventionQueueRef.current = interventionQueue;
   }, [interventionQueue]);
+
+  // Detectar si existe una simulación "en_curso" guardada en la sesión del navegador
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const savedSessionId = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+      if (!savedSessionId) return;
+
+      simulationService
+        .getSimulationState(savedSessionId)
+        .then((state) => {
+          if (cancelled) return;
+          if (state.status === 'en_curso' && state.current_stage !== 'concluido') {
+            setResumableSession({
+              sessionId: state.session_id,
+              caseTitle: state.case_title,
+              currentStage: state.current_stage,
+              userRole: state.user_role,
+              interventionsCount: state.interventions?.length || 0
+            });
+          } else {
+            localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+          }
+        })
+        .catch(() => {
+          localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+        });
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const advanceToNextIntervention = () => {
     if (interventionQueueRef.current.length > 0) {
@@ -515,6 +558,17 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
       const res = await simulationService.startSimulation(caseFile.id, selectedRole, selectedDuration);
       setSessionId(res.session_id);
       setCurrentIntervention(res.initial_intervention);
+      setEvaluation(null);
+      setSelectedOptionId(null);
+      setFreeText('');
+      setInterventionQueue([]);
+      interventionQueueRef.current = [];
+      setResumableSession(null);
+      try {
+        localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, res.session_id);
+      } catch {
+        // Ignorar
+      }
       const stateRes = await simulationService.getSimulationState(res.session_id);
       setSimState(stateRes);
       setPreviousStep('courtroom');
@@ -624,12 +678,164 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
       // Si la simulación ha concluido con el fallo del juez, registrar la evaluación
       if (res.is_concluded && res.evaluation) {
         setEvaluation(res.evaluation);
+        try {
+          localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+        } catch {
+          // Ignorar
+        }
       }
 
       const stateRes = await simulationService.getSimulationState(sessionId);
       setSimState(stateRes);
     } catch (err: any) {
       setErrorMessage(err.message || 'Error al procesar la intervención.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Reanudar una simulación existente desde el punto exacto donde quedó
+  const handleResumeSimulation = async (targetSessionId: string) => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const stateRes = await simulationService.getSimulationState(targetSessionId);
+      if (stateRes.case_file_id) {
+        try {
+          const caseData = await caseService.getCase(stateRes.case_file_id);
+          setCaseFile({
+            id: caseData.id,
+            filename: caseData.filename,
+            page_count: caseData.page_count,
+            char_count: 0,
+            pages_preview: [],
+            status: 'cargado_y_extraido'
+          });
+          if (caseData.analysis) {
+            setAnalysis(caseData.analysis);
+          }
+        } catch {
+          // Continuar incluso si falla la recarga auxiliar del expediente
+        }
+      }
+
+      const interventions = stateRes.interventions || [];
+      const lastWithOptions = [...interventions].reverse().find((inv) => inv.options && inv.options.length > 0);
+      const targetIntervention = lastWithOptions || (interventions.length > 0 ? interventions[interventions.length - 1] : null);
+
+      setSessionId(stateRes.session_id);
+      setSimState(stateRes);
+      setSelectedRole(stateRes.user_role);
+      setSelectedDuration(stateRes.duration_minutes || 5);
+      setCurrentIntervention(targetIntervention);
+      setInterventionQueue([]);
+      interventionQueueRef.current = [];
+      setSelectedOptionId(null);
+      setFreeText('');
+      setEvaluation(null);
+      setResumableSession(null);
+
+      try {
+        if (stateRes.status === 'en_curso') {
+          localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, stateRes.session_id);
+        }
+      } catch {
+        // Ignorar
+      }
+
+      setPreviousStep('courtroom');
+      setCurrentStep('courtroom');
+    } catch (err: any) {
+      setErrorMessage(err.message || 'No se pudo reanudar la simulación seleccionada.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Reiniciar una causa desde Historial (ir a selección de rol/duración con el expediente cargado)
+  const handleRestartCaseFromHistory = async (targetCaseFileId: string, role?: string, duration?: number) => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const caseData = await caseService.getCase(targetCaseFileId);
+      setCaseFile({
+        id: caseData.id,
+        filename: caseData.filename,
+        page_count: caseData.page_count,
+        char_count: 0,
+        pages_preview: [],
+        status: 'cargado_y_extraido'
+      });
+      if (caseData.analysis) {
+        setAnalysis(caseData.analysis);
+      }
+      if (role) {
+        const normalizedRole = role === 'abogado_defensor' ? 'abogado_demandado' : role;
+        setSelectedRole(normalizedRole as LegalRole);
+      }
+      if (duration) {
+        setSelectedDuration(duration);
+      }
+      setSessionId(null);
+      setSimState(null);
+      setCurrentIntervention(null);
+      setEvaluation(null);
+      setSelectedOptionId(null);
+      setFreeText('');
+      setInterventionQueue([]);
+      interventionQueueRef.current = [];
+      setPreviousStep('role_select');
+      setCurrentStep('role_select');
+    } catch (err: any) {
+      setErrorMessage(err.message || 'No se pudo cargar el expediente para reiniciar la simulación.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Reiniciar directamente la audiencia activa en sala (mismo expediente, rol y duración)
+  const handleRestartActiveSimulation = async () => {
+    const targetCaseId = caseFile?.id || simState?.case_file_id;
+    if (!targetCaseId) return;
+    if (!window.confirm('¿Deseas reiniciar esta audiencia desde el inicio (Etapa 1) con el mismo expediente?')) {
+      return;
+    }
+
+    const activeRole = simState?.user_role || selectedRole;
+    const activeDuration = simState?.duration_minutes || selectedDuration;
+
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+        activeAudioRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setIsSpeakingAudio(false);
+
+      playGavelStrike();
+      const res = await simulationService.startSimulation(targetCaseId, activeRole, activeDuration);
+      setSessionId(res.session_id);
+      setCurrentIntervention(res.initial_intervention);
+      setEvaluation(null);
+      setSelectedOptionId(null);
+      setFreeText('');
+      setInterventionQueue([]);
+      interventionQueueRef.current = [];
+      try {
+        localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, res.session_id);
+      } catch {
+        // Ignorar
+      }
+      const stateRes = await simulationService.getSimulationState(res.session_id);
+      setSimState(stateRes);
+      setPreviousStep('courtroom');
+      setCurrentStep('courtroom');
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Error al reiniciar la audiencia.');
     } finally {
       setLoading(false);
     }
@@ -648,6 +854,11 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
     try {
       const res = await simulationService.evaluateSimulation(sessionId);
       setEvaluation(res);
+      try {
+        localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+      } catch {
+        // Ignorar
+      }
       setPreviousStep('evaluation');
       setCurrentStep('evaluation');
     } catch (err: any) {
@@ -659,6 +870,12 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
 
   // Reiniciar simulador
   const handleReset = () => {
+    try {
+      localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignorar
+    }
+    setResumableSession(null);
     setCaseFile(null);
     setAnalysis(null);
     setSessionId(null);
@@ -733,6 +950,16 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
               onFileUpload={handleFileUpload}
               onLoadExample={handleLoadExampleCase}
               onDirectFileSelected={handleUploadDirectFile}
+              resumableSession={resumableSession}
+              onResumeSession={handleResumeSimulation}
+              onDismissResumableSession={() => {
+                setResumableSession(null);
+                try {
+                  localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+                } catch {
+                  // Ignorar
+                }
+              }}
             />
           )}
 
@@ -786,6 +1013,7 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
                 onOpenObjection={() => setShowObjectionModal(true)}
                 loading={loading}
                 onSkipAudio={handleSkipAudio}
+                onRestartSimulation={handleRestartActiveSimulation}
                 queueLength={interventionQueue.length}
               />
 
@@ -818,6 +1046,8 @@ PRETENSIONES Y PETITORIO DE LAS PARTES:
             <HistoryStep
               onBackToSimulation={handleNavigateSimulation}
               onStartNewCase={handleReset}
+              onResumeSimulation={handleResumeSimulation}
+              onRestartCase={handleRestartCaseFromHistory}
             />
           )}
         </main>

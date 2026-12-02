@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, Settings, Play, CheckCircle2, Sparkles } from './Icons';
+import { Volume2, Settings, Play, CheckCircle2 } from './Icons';
 import { simulationService } from '../services/simulationService';
 import type { VoiceSettings } from '../types';
 
@@ -158,12 +158,12 @@ export const VoiceSettingsModal: React.FC<VoiceSettingsModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-base text-stone-100 flex items-center gap-2">
-                <span>Configuración de Voz Forense</span>
+                <span>Configuración de Voz en Sala</span>
                 <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-full">
-                  Neural TTS
+                  Alta Definición
                 </span>
               </h3>
-              <p className="text-xs text-stone-400">Voces realistas adaptadas al género y rol de cada participante</p>
+              <p className="text-xs text-stone-400">Locución adaptada al género y rol de cada participante</p>
             </div>
           </div>
           <button
@@ -188,14 +188,14 @@ export const VoiceSettingsModal: React.FC<VoiceSettingsModalProps> = ({
               }`}
             >
               <div className={`p-1.5 rounded-lg mt-0.5 ${engine === 'openai' ? 'bg-amber-500 text-stone-950' : 'bg-stone-800 text-stone-400'}`}>
-                <Sparkles className="w-4 h-4" />
+                <Volume2 className="w-4 h-4" />
               </div>
               <div className="flex-1">
                 <div className={`text-xs font-bold ${engine === 'openai' ? 'text-amber-300' : 'text-stone-300'}`}>
-                  OpenAI Neural TTS
+                  Voz de Estudio (Alta Definición)
                 </div>
                 <div className="text-[11px] text-stone-400 leading-tight mt-0.5">
-                  Máximo realismo con entonación humana natural y timbre orgánico.
+                  Entonación natural y timbre orgánico adaptado a sala.
                 </div>
               </div>
             </button>
@@ -229,9 +229,9 @@ export const VoiceSettingsModal: React.FC<VoiceSettingsModalProps> = ({
           <div className="space-y-4 bg-stone-950/50 p-4 rounded-xl border border-stone-800/80">
             {/* Aviso de Detección de Género */}
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start space-x-2.5">
-              <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <Volume2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <div className="text-[11px] text-amber-200/90 leading-relaxed">
-                <strong className="text-amber-300">Cambio dinámico según el personaje:</strong> El sistema detecta automáticamente el género del interviniente. Si habla una letrada o magistrada (ej. Doña Carmen Ortiz, Doña Elena Morales), usará la <strong>Voz Femenina</strong>; si habla el juez o letrado varón, usará la <strong>Voz Masculina</strong>.
+                <strong className="text-amber-300">Asignación automática por rol:</strong> El sistema adapta la voz según el género de cada parte procesal (letradas con <strong>Voz Femenina</strong> y letrados o juez con <strong>Voz Masculina</strong>).
               </div>
             </div>
 

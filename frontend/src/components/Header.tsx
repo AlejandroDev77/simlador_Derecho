@@ -28,11 +28,16 @@ export const Header: React.FC<HeaderProps> = ({ currentStep, caseTitle, onToggle
           <Scale className="w-4 h-4" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-xs sm:text-sm font-bold text-white tracking-wide uppercase truncate">
-            Sala de Vistas Orales
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs sm:text-sm font-bold text-white tracking-wide uppercase truncate">
+              Sala de Vistas Orales
+            </h2>
+            <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#243F5B] border border-[#C5A15B]/40 text-[9px] font-bold text-[#C5A15B] tracking-wider uppercase shrink-0">
+              Jurissim
+            </span>
+          </div>
           <p className="text-[10px] text-slate-300 hidden sm:block truncate">
-            Órgano Judicial • Estado Plurinacional de Bolivia
+            Órgano Judicial • © {new Date().getFullYear()} Jurissim — Derechos Reservados
           </p>
         </div>
       </div>

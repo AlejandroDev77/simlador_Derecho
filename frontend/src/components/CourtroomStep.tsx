@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import {
-  MessageSquare, Volume2, VolumeX, BookOpen, AlertTriangle, ArrowRight, Settings, Minimize2, Scale, Clock, CheckCircle2, ChevronRight, FileText, User, Gavel, FastForward, Tv
+  MessageSquare, Volume2, VolumeX, BookOpen, AlertTriangle, ArrowRight, Settings, Minimize2, Scale, Clock, CheckCircle2, ChevronRight, FileText, User, Gavel, FastForward, Tv, RotateCcw
 } from './Icons';
 import { Courtroom3D } from './Courtroom3D';
 import type { Intervention } from '../types';
@@ -24,6 +24,7 @@ interface CourtroomStepProps {
   onOpenObjection: () => void;
   loading: boolean;
   onSkipAudio?: () => void;
+  onRestartSimulation?: () => void;
   queueLength?: number;
 }
 
@@ -45,34 +46,90 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
   onOpenObjection,
   loading,
   onSkipAudio,
+  onRestartSimulation,
   queueLength = 0
 }) => {
   const [isCinematicMode, setIsCinematicMode] = useState(false);
   const [showFreeTextInCinematic, setShowFreeTextInCinematic] = useState(false);
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [isCompactLandscape, setIsCompactLandscape] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
-  // Alternar pantalla completa real e inmersiva
+  // Detectar orientación y tamaño para garantizar pantalla horizontal en móviles en Modo Inmersivo
+  useEffect(() => {
+    const updateViewport = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const portraitMob = w < 900 && h > w;
+      setIsPortraitMobile(portraitMob);
+      setIsCompactLandscape(portraitMob || (w >= h && h < 560));
+    };
+
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('orientationchange', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('orientationchange', updateViewport);
+    };
+  }, []);
+
+  // Alternar pantalla completa real e inmersiva (intentando bloquear orientación horizontal en móviles)
+  const enterLandscapeLock = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Ignorar si el navegador restringe fullscreen programático
+    }
+    try {
+      const orientation = window.screen?.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (orientation && typeof orientation.lock === 'function') {
+        await orientation.lock('landscape');
+      }
+    } catch {
+      // Fallback CSS (isPortraitMobile) rotará la vista horizontalmente si el navegador no soporta lock()
+    }
+  };
+
+  const exitLandscapeLock = () => {
+    try {
+      const orientation = window.screen?.orientation as ScreenOrientation & {
+        unlock?: () => void;
+      };
+      if (orientation && typeof orientation.unlock === 'function') {
+        orientation.unlock();
+      }
+    } catch {
+      // Ignorar
+    }
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignorar
+    }
+  };
+
   const toggleCinematicMode = () => {
     if (!isCinematicMode) {
       setIsCinematicMode(true);
-      try {
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen().catch(() => {});
-        }
-      } catch {
-        // Ignorar si el navegador restringe fullscreen programático
-      }
+      void enterLandscapeLock();
     } else {
       setIsCinematicMode(false);
-      try {
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-      } catch {
-        // Ignorar
-      }
+      exitLandscapeLock();
     }
   };
+
+  useEffect(() => {
+    return () => {
+      exitLandscapeLock();
+    };
+  }, []);
 
   // Atajos de teclado en Modo Inmersivo: teclas 1, 2, 3 para elegir opciones, Escape para salir
   useEffect(() => {
@@ -81,6 +138,7 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
 
       if (e.key === 'Escape' && isCinematicMode) {
         setIsCinematicMode(false);
+        exitLandscapeLock();
       }
 
       if (isCinematicMode && currentIntervention?.options && currentIntervention.options.length > 0) {
@@ -137,15 +195,31 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
   const activeIndex = isConcludedStage ? STAGES_LIST.length : (currentStageIndex >= 0 ? currentStageIndex : 0);
 
   // ========================================================
-  // RENDERIZADO EN MODO INMERSIVO A PANTALLA COMPLETA
+  // RENDERIZADO EN MODO INMERSIVO A PANTALLA COMPLETA (HORIZONTAL EN MÓVIL)
   // ========================================================
   if (isCinematicMode) {
+    const rotatedStyle: React.CSSProperties | undefined = isPortraitMobile
+      ? {
+          width: '100dvh',
+          height: '100dvw',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%) rotate(90deg)',
+          transformOrigin: 'center center'
+        }
+      : undefined;
+
     return (
-      <div className="fixed inset-0 z-50 w-screen h-screen bg-[#060D17] flex flex-col overflow-hidden select-none animate-fadeIn font-sans">
+      <div
+        style={rotatedStyle}
+        className={`fixed z-50 bg-[#060D17] flex flex-col overflow-hidden select-none animate-fadeIn font-sans ${
+          isPortraitMobile ? '' : 'inset-0 w-screen h-dvh'
+        }`}
+      >
         {/* ESCENA 3D A PANTALLA COMPLETA */}
         <div className="absolute inset-0 w-full h-full">
           <Courtroom3D
-            key={`cinematic-${simState.session_id}-${(simState.participants || []).map((p) => `${p.role}:${p.gender || ''}`).join('|')}`}
+            key={`cinematic-${simState.session_id}-${isPortraitMobile ? 'rot' : 'std'}-${(simState.participants || []).map((p) => `${p.role}:${p.gender || ''}`).join('|')}`}
             currentSpeakerRole={currentIntervention?.speaker_role}
             userRole={simState.user_role}
             activeSpeakerName={currentIntervention?.speaker_name}
@@ -155,69 +229,86 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
           />
         </div>
 
-        {/* BARRA SUPERIOR DISCRETA DE CONTROL */}
-        <div className="relative z-40 px-4 py-3 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+        {/* BARRA SUPERIOR DISCRETA Y SEMI-TRANSPARENTE DE CONTROL */}
+        <div
+          className={`relative z-40 flex items-center justify-between gap-2 bg-gradient-to-b from-black/40 via-black/15 to-transparent ${
+            isCompactLandscape ? 'px-2.5 py-1' : 'px-3 sm:px-4 py-1.5 sm:py-2'
+          }`}
+        >
           {/* Indicador de Etapa y Duración */}
-          <div className="flex items-center space-x-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <span className="text-xs font-bold text-white uppercase tracking-wider bg-black/60 px-3 py-1 rounded-full border border-white/10 backdrop-blur-md">
+          <div className="flex items-center space-x-1.5 min-w-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span className="text-[10px] sm:text-[11px] font-semibold text-white/95 uppercase tracking-wider bg-black/35 px-2.5 py-0.5 rounded-full border border-white/15 backdrop-blur-sm truncate">
               {progress.current_stage_label || simState.current_stage.replace(/_/g, ' ')}
             </span>
-            <span className="text-xs text-[#C5A15B] font-semibold bg-black/60 px-3 py-1 rounded-full border border-white/10 backdrop-blur-md hidden sm:inline">
-              ~{progress.estimated_remaining_minutes} min restantes
+            <span className="text-[10px] text-[#C5A15B] font-medium bg-black/35 px-2 py-0.5 rounded-full border border-white/15 backdrop-blur-sm shrink-0 hidden md:inline">
+              ~{progress.estimated_remaining_minutes}m rest.
             </span>
           </div>
 
-          {/* Botones de Control Superior Derecho */}
-          <div className="flex items-center space-x-2">
+          {/* Botones de Control Superior Derecho (compactos y semi-transparentes) */}
+          <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
             {/* Toggle de Locución Oral */}
             <button
               onClick={onToggleTts}
-              className={`p-2 rounded-xl text-xs font-medium transition-all border flex items-center space-x-1 cursor-pointer bg-black/60 backdrop-blur-md ${
-                ttsEnabled ? 'border-[#C5A15B]/60 text-[#C5A15B]' : 'border-white/20 text-slate-400'
+              className={`p-1.5 rounded-lg text-[10px] font-medium transition-all border flex items-center cursor-pointer bg-black/35 hover:bg-black/55 backdrop-blur-sm ${
+                ttsEnabled ? 'border-[#C5A15B]/50 text-[#C5A15B]' : 'border-white/15 text-slate-300'
               }`}
               title={ttsEnabled ? 'Silenciar voz' : 'Activar voz'}
             >
-              {ttsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              {ttsEnabled ? <Volume2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <VolumeX className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
             </button>
 
             {/* Consultar Expediente */}
             <button
               onClick={onToggleDossier}
-              className="px-3 py-1.5 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md text-white border border-white/20 text-xs font-semibold flex items-center space-x-1.5 cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-sm text-white/90 border border-white/15 text-[10px] sm:text-[11px] font-medium flex items-center space-x-1 cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[#C5A15B]" />
-              <span className="hidden sm:inline">{showDossier ? 'Ocultar Autos' : 'Ver Autos'}</span>
+              <BookOpen className="w-3 h-3 text-[#C5A15B]" />
+              <span>{showDossier ? 'Ocultar' : 'Autos'}</span>
             </button>
+
+            {/* Reiniciar Audiencia */}
+            {onRestartSimulation && (
+              <button
+                onClick={onRestartSimulation}
+                disabled={loading}
+                className="px-2 py-1 rounded-lg bg-black/35 hover:bg-black/55 backdrop-blur-sm text-white/90 border border-white/15 text-[10px] sm:text-[11px] font-medium flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+                title="Reiniciar audiencia desde la etapa 1"
+              >
+                <RotateCcw className="w-3 h-3 text-[#C5A15B]" />
+                <span className="hidden md:inline">Reiniciar</span>
+              </button>
+            )}
 
             {/* Dictar Fallo / Concluir */}
             <button
               onClick={onEvaluate}
               disabled={loading}
-              className="px-3 py-1.5 bg-[#C5A15B] hover:bg-[#B5924D] text-[#14263D] font-bold rounded-xl text-xs transition-all shadow-md flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+              className="px-2 py-1 bg-[#C5A15B]/90 hover:bg-[#C5A15B] text-[#14263D] font-bold rounded-lg text-[10px] sm:text-[11px] transition-all shadow-sm flex items-center space-x-1 cursor-pointer disabled:opacity-50"
             >
-              <Scale className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Emitir Fallo</span>
+              <Scale className="w-3 h-3" />
+              <span>Fallo</span>
             </button>
 
             {/* Botón Salir de Pantalla Completa */}
             <button
               onClick={toggleCinematicMode}
-              className="px-3 py-1.5 rounded-xl bg-black/70 hover:bg-black/90 backdrop-blur-md text-white border border-[#C5A15B]/50 text-xs font-bold flex items-center space-x-1.5 shadow-xl transition-all cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-black/40 hover:bg-black/65 backdrop-blur-sm text-white/95 border border-[#C5A15B]/40 text-[10px] sm:text-[11px] font-semibold flex items-center space-x-1 shadow-sm transition-all cursor-pointer"
               title="Salir del modo inmersivo (Escape)"
             >
-              <Minimize2 className="w-4 h-4 text-[#C5A15B]" />
-              <span className="hidden sm:inline">Salir de Pantalla Completa</span>
-              <span className="sm:hidden">Salir</span>
+              <Minimize2 className="w-3 h-3 text-[#C5A15B]" />
+              <span className="hidden md:inline">Salir</span>
+              <span className="md:hidden">Salir</span>
             </button>
           </div>
         </div>
 
         {/* MODAL DE AUTOS EN MODO INMERSIVO */}
         {showDossier && (
-          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-[#0F1E31] border border-[#C5A15B]/50 rounded-2xl p-5 text-white text-xs w-full max-w-lg max-h-[75vh] flex flex-col shadow-2xl space-y-3">
-              <div className="flex items-center justify-between border-b border-[#243F5B] pb-2.5">
+          <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+            <div className="bg-[#0F1E31] border border-[#C5A15B]/50 rounded-2xl p-4 sm:p-5 text-white text-xs w-full max-w-lg max-h-[82%] flex flex-col shadow-2xl space-y-2.5">
+              <div className="flex items-center justify-between border-b border-[#243F5B] pb-2">
                 <span className="font-bold text-[#C5A15B] uppercase text-xs tracking-wider flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-[#C5A15B]" />
                   Hechos y Pruebas en Autos
@@ -245,53 +336,67 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
           </div>
         )}
 
-        {/* SUBTITULADO ARRIBITA CON BOTÓN SALTAR */}
+        {/* SUBTITULADO ARRIBITA SEMI-TRANSPARENTE CON BOTÓN SALTAR */}
         {currentIntervention && (
-          <div className="absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 w-[95%] max-w-4xl z-40 bg-[#0B1524]/90 backdrop-blur-md border border-[#C5A15B]/40 rounded-2xl p-3.5 sm:p-4 shadow-2xl flex flex-col space-y-2 animate-fadeIn">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-              <div className="flex items-center space-x-2.5 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#C5A15B] animate-pulse shrink-0" />
-                <span className="font-bold text-sm sm:text-base text-[#C5A15B] truncate">
+          <div
+            className={`absolute left-1/2 -translate-x-1/2 w-[94%] max-w-3xl z-40 bg-[#0B1524]/45 backdrop-blur-sm border border-[#C5A15B]/25 shadow-lg flex flex-col animate-fadeIn ${
+              isCompactLandscape
+                ? 'top-8 rounded-xl p-1.5 space-y-0.5'
+                : 'top-10 sm:top-12 rounded-xl p-2.5 sm:p-3 space-y-1.5'
+            }`}
+          >
+            <div className={`flex items-center justify-between border-b border-white/10 ${isCompactLandscape ? 'pb-0.5' : 'pb-1'}`}>
+              <div className="flex items-center space-x-1.5 min-w-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#C5A15B] animate-pulse shrink-0" />
+                <span className={`font-bold text-[#C5A15B] truncate ${isCompactLandscape ? 'text-[11px]' : 'text-xs sm:text-sm'}`}>
                   {currentIntervention.speaker_name}
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#243F5B] text-slate-200 border border-[#243F5B] uppercase shrink-0 font-semibold">
+                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#243F5B]/70 text-slate-200 uppercase shrink-0 font-semibold">
                   {currentIntervention.speaker_role}
                 </span>
               </div>
 
-              {/* Botón SALTAR */}
+              {/* Botón SALTAR compacto */}
               {onSkipAudio && (
                 <button
                   onClick={onSkipAudio}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#C5A15B] hover:bg-[#B38F48] text-[#14263D] font-extrabold text-xs shadow-lg transition-all flex items-center space-x-1.5 cursor-pointer shrink-0 animate-pulse"
+                  className="px-2 py-0.5 rounded-md bg-[#C5A15B]/90 hover:bg-[#C5A15B] text-[#14263D] font-bold text-[10px] shadow-sm transition-all flex items-center space-x-1 cursor-pointer shrink-0"
                   title="Saltar locución y avanzar inmediatamente"
                 >
-                  <FastForward className="w-3.5 h-3.5 fill-current" />
+                  <FastForward className="w-2.5 h-2.5 fill-current" />
                   <span>Saltar</span>
                 </button>
               )}
             </div>
 
-            <p className="text-white text-xs sm:text-sm leading-relaxed font-normal drop-shadow-sm max-h-24 overflow-y-auto">
+            <p
+              className={`text-white/95 font-normal drop-shadow overflow-y-auto ${
+                isCompactLandscape ? 'text-[10.5px] leading-snug max-h-10' : 'text-[11.5px] sm:text-xs leading-relaxed max-h-20'
+              }`}
+            >
               "{currentIntervention.text}"
             </p>
           </div>
         )}
 
-        {/* OPCIONES DE INTERVENCIÓN PROCESAL EN EL MEDIO */}
+        {/* OPCIONES DE INTERVENCIÓN PROCESAL EN EL MEDIO (HORIZONTAL DE 3 COLUMNAS) */}
         {currentIntervention?.options && currentIntervention.options.length > 0 && (
-          <div className="absolute bottom-6 sm:bottom-10 left-1/2 -translate-x-1/2 w-[95%] max-w-4xl z-30 flex flex-col items-center space-y-2.5 pointer-events-auto animate-fadeIn">
-            {/* Header cinemático */}
-            <div className="flex items-center space-x-2 bg-black/75 backdrop-blur-md px-4 py-1 rounded-full border border-[#C5A15B]/50 shadow-xl">
-              <span className="w-2 h-2 rounded-full bg-[#C5A15B] animate-ping" />
-              <span className="text-[10.5px] sm:text-xs font-black uppercase tracking-widest text-[#C5A15B]">
-                {isJudge ? 'TU RESOLUCIÓN JUDICIAL • ELIGE TU DECISIÓN' : 'TU ALEGATO EN SALA • SELECCIONA TU RESPUESTA'}
+          <div
+            className={`absolute left-1/2 -translate-x-1/2 w-[94%] max-w-3xl z-30 flex flex-col items-center pointer-events-auto animate-fadeIn ${
+              isCompactLandscape ? 'bottom-1.5 space-y-1' : 'bottom-4 sm:bottom-6 space-y-2'
+            }`}
+          >
+            {/* Header inmersivo compacto */}
+            <div className="flex items-center space-x-1.5 bg-black/45 backdrop-blur-sm px-2.5 py-0.5 rounded-full border border-[#C5A15B]/35 shadow-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#C5A15B] animate-ping" />
+              <span className={`font-bold uppercase tracking-wider text-[#C5A15B] ${isCompactLandscape ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[10.5px]'}`}>
+                {isJudge ? 'Dicta tu resolución' : 'Selecciona tu intervención'}
               </span>
-              <span className="text-[10px] text-slate-400 hidden sm:inline">• Teclas [1] [2] [3]</span>
+              <span className="text-[9px] text-slate-300 hidden lg:inline">• Teclas [1] [2] [3]</span>
             </div>
 
-            {/* Las 3 tarjetas de respuesta */}
-            <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {/* Las 3 tarjetas de respuesta compactas en 3 columnas */}
+            <div className={`w-full grid grid-cols-3 ${isCompactLandscape ? 'gap-1.5' : 'gap-2'}`}>
               {currentIntervention.options.map((opt, index) => {
                 const isSelected = selectedOptionId === opt.id;
                 return (
@@ -301,40 +406,53 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
                       onSelectOptionId(opt.id);
                       onChangeFreeText('');
                     }}
-                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between space-y-2 backdrop-blur-md shadow-2xl group hover:-translate-y-1 ${
+                    title={opt.text}
+                    className={`rounded-xl border transition-all cursor-pointer flex flex-col justify-between backdrop-blur-sm shadow-lg group hover:-translate-y-0.5 ${
+                      isCompactLandscape ? 'p-1.5 space-y-0.5' : 'p-2.5 sm:p-3 space-y-1.5'
+                    } ${
                       isSelected
-                        ? 'bg-[#14263D]/95 border-[#C5A15B] ring-2 ring-[#C5A15B]/60 shadow-[#C5A15B]/30'
-                        : 'bg-[#0F1E31]/85 hover:bg-[#14263D]/90 border-slate-700/80 hover:border-[#C5A15B]/60'
+                        ? 'bg-[#14263D]/90 border-[#C5A15B] ring-1 ring-[#C5A15B]/60'
+                        : 'bg-[#0F1E31]/65 hover:bg-[#14263D]/80 border-white/15 hover:border-[#C5A15B]/50'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className={`w-6 h-6 rounded-lg text-xs font-black flex items-center justify-center border shadow-xs ${
-                        isSelected
-                          ? 'bg-[#C5A15B] text-[#14263D] border-[#C5A15B]'
-                          : 'bg-white/10 text-slate-300 border-white/20 group-hover:border-[#C5A15B]'
-                      }`}>
+                      <span
+                        className={`rounded font-bold flex items-center justify-center border ${
+                          isCompactLandscape ? 'w-4 h-4 text-[9px]' : 'w-5 h-5 text-[10px]'
+                        } ${
+                          isSelected
+                            ? 'bg-[#C5A15B] text-[#14263D] border-[#C5A15B]'
+                            : 'bg-white/10 text-slate-200 border-white/20 group-hover:border-[#C5A15B]'
+                        }`}
+                      >
                         {index + 1}
                       </span>
-                      <span className={`text-[9.5px] font-bold px-2 py-0.5 rounded uppercase ${
-                        opt.risk_level === 'alto'
-                          ? 'bg-rose-950/80 text-rose-300 border border-rose-600/40'
-                          : opt.risk_level === 'medio'
-                          ? 'bg-amber-950/80 text-amber-300 border border-amber-600/40'
-                          : 'bg-emerald-950/80 text-emerald-300 border border-emerald-600/40'
-                      }`}>
-                        Riesgo {opt.risk_level}
+                      <span
+                        className={`font-bold px-1.5 py-0.5 rounded uppercase text-[8px] sm:text-[9px] ${
+                          opt.risk_level === 'alto'
+                            ? 'bg-rose-950/75 text-rose-300 border border-rose-500/30'
+                            : opt.risk_level === 'medio'
+                            ? 'bg-amber-950/75 text-amber-300 border border-amber-500/30'
+                            : 'bg-emerald-950/75 text-emerald-300 border border-emerald-500/30'
+                        }`}
+                      >
+                        {isCompactLandscape ? opt.risk_level : `Riesgo ${opt.risk_level}`}
                       </span>
                     </div>
 
-                    <p className="text-white text-xs sm:text-[12.5px] font-medium leading-snug drop-shadow-sm">
+                    <p
+                      className={`text-white/95 font-normal drop-shadow-xs overflow-y-auto ${
+                        isCompactLandscape ? 'text-[10px] leading-tight max-h-12' : 'text-[11px] sm:text-xs leading-snug max-h-20'
+                      }`}
+                    >
                       "{opt.text}"
                     </p>
 
-                    <div className="pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px]">
-                      <span className="text-[#C5A15B] font-semibold truncate max-w-[75%]">
-                        {opt.legal_tactic || 'Estrategia procesal'}
+                    <div className={`border-t border-white/10 flex items-center justify-between ${isCompactLandscape ? 'pt-0.5 text-[8.5px]' : 'pt-1 text-[9.5px]'}`}>
+                      <span className="text-[#C5A15B] font-medium truncate max-w-[70%]">
+                        {opt.legal_tactic || 'Estrategia'}
                       </span>
-                      <span className={`font-bold ${isSelected ? 'text-[#C5A15B]' : 'text-slate-400'}`}>
+                      <span className={`font-bold ${isSelected ? 'text-[#C5A15B]' : 'text-slate-300'}`}>
                         {isSelected ? '✓ Elegido' : 'Elegir'}
                       </span>
                     </div>
@@ -345,22 +463,22 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
 
             {/* Alternativa de Redacción Libre */}
             {showFreeTextInCinematic && (
-              <div className="w-full bg-[#0F1E31]/95 p-3 rounded-2xl border border-[#243F5B] backdrop-blur-md">
+              <div className={`w-full bg-[#0F1E31]/85 rounded-xl border border-[#243F5B] backdrop-blur-sm ${isCompactLandscape ? 'p-1.5' : 'p-2.5'}`}>
                 <textarea
-                  rows={2}
+                  rows={isCompactLandscape ? 1 : 2}
                   value={freeText}
                   onChange={(e) => {
                     onChangeFreeText(e.target.value);
                     onSelectOptionId(null);
                   }}
                   placeholder={isJudge ? "Dicte su resolución o providencia judicial personalizada..." : "Redacte su alegato procesal personalizado..."}
-                  className="w-full p-2.5 bg-black/50 border border-slate-600 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#C5A15B] resize-none"
+                  className="w-full p-2 bg-black/45 border border-slate-600 rounded-lg text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-[#C5A15B] resize-none"
                 />
               </div>
             )}
 
-            {/* Acciones de Enviar, Apercibir/Objeción y Toggle Texto */}
-            <div className="flex items-center space-x-2 w-full max-w-lg justify-center">
+            {/* Acciones compactas de Enviar, Apercibir/Objeción y Toggle Texto */}
+            <div className="flex items-center space-x-1.5 w-full max-w-md justify-center">
               {isJudge ? (
                 <button
                   onClick={() => {
@@ -368,18 +486,18 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
                     onSelectOptionId(null);
                   }}
                   disabled={loading || isSpeakingAudio}
-                  className="px-3 py-2 rounded-xl bg-[#1C3554]/90 hover:bg-[#243F5B] text-[#C5A15B] border border-[#C5A15B]/40 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-lg cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-[#1C3554]/80 hover:bg-[#243F5B] text-[#C5A15B] border border-[#C5A15B]/40 text-[10.5px] sm:text-xs font-semibold transition-all flex items-center space-x-1 shadow-sm cursor-pointer shrink-0 backdrop-blur-sm"
                 >
-                  <Gavel className="w-3.5 h-3.5 text-[#C5A15B]" />
+                  <Gavel className="w-3 h-3 text-[#C5A15B]" />
                   <span>Apercibir</span>
                 </button>
               ) : (
                 <button
                   onClick={onOpenObjection}
                   disabled={loading || isSpeakingAudio}
-                  className="px-3 py-2 rounded-xl bg-rose-900/90 hover:bg-rose-800 text-white border border-rose-500/50 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-lg cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-rose-900/80 hover:bg-rose-800 text-white border border-rose-500/40 text-[10.5px] sm:text-xs font-semibold transition-all flex items-center space-x-1 shadow-sm cursor-pointer shrink-0 backdrop-blur-sm"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-300" />
+                  <AlertTriangle className="w-3 h-3 text-rose-300" />
                   <span>Objeción</span>
                 </button>
               )}
@@ -387,25 +505,25 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
               <button
                 type="button"
                 onClick={() => setShowFreeTextInCinematic(!showFreeTextInCinematic)}
-                className="px-3 py-2 rounded-xl bg-black/60 hover:bg-black/80 text-slate-300 border border-white/20 text-xs font-semibold cursor-pointer shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-black/45 hover:bg-black/65 text-slate-200 border border-white/20 text-[10.5px] sm:text-xs font-medium cursor-pointer shrink-0 backdrop-blur-sm"
                 title="Escribir alegato con texto libre"
               >
-                {showFreeTextInCinematic ? 'Ocultar Texto' : 'Escribir Libre'}
+                {showFreeTextInCinematic ? 'Ocultar' : 'Escribir Libre'}
               </button>
 
               <button
                 onClick={onSubmitDecision}
                 disabled={loading || isSpeakingAudio || (!selectedOptionId && !freeText.trim())}
-                className="flex-1 py-2.5 px-6 bg-[#C5A15B] hover:bg-[#B38F48] disabled:opacity-50 text-[#14263D] font-extrabold rounded-xl text-xs sm:text-sm transition-all flex items-center justify-center space-x-2 shadow-2xl cursor-pointer"
+                className="flex-1 py-1.5 px-3.5 bg-[#C5A15B] hover:bg-[#B38F48] disabled:opacity-50 text-[#14263D] font-bold rounded-lg text-[11px] sm:text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md cursor-pointer"
               >
                 {loading ? (
-                  <span>{isJudge ? 'Pronunciando resolución...' : 'Procesando alegato...'}</span>
+                  <span>{isJudge ? 'Pronunciando...' : 'Procesando...'}</span>
                 ) : isSpeakingAudio ? (
-                  <span>Escuchando a las partes...</span>
+                  <span>Escuchando en sala...</span>
                 ) : (
                   <>
                     <span>{isJudge ? 'Pronunciar en Sala' : 'Sostener en Audiencia'}</span>
-                    <ArrowRight className="w-4 h-4 text-[#14263D]" />
+                    <ArrowRight className="w-3.5 h-3.5 text-[#14263D]" />
                   </>
                 )}
               </button>
@@ -517,6 +635,19 @@ export const CourtroomStep: React.FC<CourtroomStepProps> = ({
             <BookOpen className="w-3.5 h-3.5 text-[#C5A15B]" />
             <span className="hidden sm:inline">{showDossier ? 'Ocultar Autos' : 'Ver Autos'}</span>
           </button>
+
+          {/* Reiniciar Audiencia desde la Etapa 1 */}
+          {onRestartSimulation && (
+            <button
+              onClick={onRestartSimulation}
+              disabled={loading}
+              className="px-2.5 py-1.5 bg-[#243F5B] hover:bg-[#1C3554] text-slate-200 rounded-lg text-xs font-medium transition-all border border-[#243F5B] flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+              title="Reiniciar audiencia desde el inicio con este mismo expediente"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#C5A15B]" />
+              <span className="hidden sm:inline">Reiniciar</span>
+            </button>
+          )}
 
           {/* Dictar Fallo Inmediato */}
           <button

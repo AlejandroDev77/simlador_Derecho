@@ -211,11 +211,11 @@ export const SettingsStep: React.FC<SettingsStepProps> = ({
               }`}
             >
               <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-xs text-[#14263D]">Síntesis Neural de Alta Fidelidad</span>
-                <span className="text-[10px] bg-[#C5A15B]/20 text-[#14263D] px-2 py-0.5 rounded font-bold">Oficial</span>
+                <span className="font-bold text-xs text-[#14263D]">Voz de Estudio (Alta Definición)</span>
+                <span className="text-[10px] bg-[#C5A15B]/20 text-[#14263D] px-2 py-0.5 rounded font-bold">Recomendada</span>
               </div>
               <p className="text-[11px] text-[#64748B]">
-                Elocución clara con timbres diferenciados para magistrado, letrado de acusación y letrada defensora.
+                Locución natural con timbres diferenciados para magistrado, letrado de acusación y letrada defensora.
               </p>
             </div>
 
@@ -249,10 +249,10 @@ export const SettingsStep: React.FC<SettingsStepProps> = ({
                 <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F5F3EF]/60 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-[#14263D]">Presidencia / Juez</span>
-                    <span className="text-[10px] font-bold text-[#C5A15B]">Onyx / Nova</span>
+                    <span className="text-[10px] font-bold text-[#C5A15B]">Onyx</span>
                   </div>
                   <p className="text-[11px] text-[#64748B]">
-                    Voz masculina solemne (Onyx) o femenina (Nova) según el magistrado del expediente.
+                    Voz masculina solemne y grave asignada permanentemente al titular del tribunal.
                   </p>
                   <button
                     onClick={() => handleTestVoice('onyx', 'Magistrado Presidente del Tribunal')}

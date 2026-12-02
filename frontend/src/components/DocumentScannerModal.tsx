@@ -30,10 +30,43 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeRequestIdRef = useRef<number>(0);
+
+  const attachStreamToVideo = useCallback((stream: MediaStream) => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.srcObject !== stream) {
+      video.srcObject = stream;
+    }
+    const tryPlay = () => {
+      video.play().catch((err) => {
+        console.warn('Reproducción de video pendiente:', err);
+      });
+    };
+    if (video.readyState >= 1) {
+      tryPlay();
+    } else {
+      video.onloadedmetadata = tryPlay;
+    }
+  }, []);
+
+  // Detener la cámara al cerrar el modal
+  const stopCamera = useCallback(() => {
+    activeRequestIdRef.current += 1;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraActive(false);
+  }, []);
 
   // Iniciar o reiniciar la cámara
   const startCamera = useCallback(async (facing: 'environment' | 'user') => {
-    // Detener stream previo si existe
+    const requestId = ++activeRequestIdRef.current;
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -42,61 +75,58 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
     setCameraError(null);
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('La cámara no está soportada o permitida en este navegador.');
+        throw new Error('La cámara requiere conexión segura (HTTPS o localhost) y permisos del navegador.');
       }
 
       const constraints: MediaStreamConstraints = {
         video: {
           facingMode: { ideal: facing },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
+          width: { ideal: 1080 },
+          height: { ideal: 1440 },
+          aspectRatio: { ideal: 0.75 }
         },
         audio: false
       };
 
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      streamRef.current = stream;
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play().catch(console.error);
-        };
+      if (requestId !== activeRequestIdRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
+      streamRef.current = stream;
+      attachStreamToVideo(stream);
       setIsCameraActive(true);
     } catch (err: unknown) {
+      if (requestId !== activeRequestIdRef.current) return;
       console.warn('No se pudo acceder a la cámara con facing ideal:', err);
       // Fallback a cualquier cámara disponible
       try {
         const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        streamRef.current = fallbackStream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = fallbackStream;
-          videoRef.current.onloadedmetadata = () => {
-            videoRef.current?.play().catch(console.error);
-          };
+        if (requestId !== activeRequestIdRef.current) {
+          fallbackStream.getTracks().forEach((t) => t.stop());
+          return;
         }
+        streamRef.current = fallbackStream;
+        attachStreamToVideo(fallbackStream);
         setIsCameraActive(true);
       } catch (fallbackErr: unknown) {
+        if (requestId !== activeRequestIdRef.current) return;
         const msg = fallbackErr instanceof Error ? fallbackErr.message : 'No se pudo acceder al dispositivo de cámara.';
         setCameraError(msg);
         setIsCameraActive(false);
       }
     }
-  }, []);
+  }, [attachStreamToVideo]);
 
-  // Detener la cámara al cerrar el modal
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+  useEffect(() => {
+    if (isCameraActive && streamRef.current) {
+      attachStreamToVideo(streamRef.current);
     }
-    setIsCameraActive(false);
-  }, []);
+  }, [isCameraActive, attachStreamToVideo]);
 
   useEffect(() => {
     if (isOpen) {
-      startCamera(cameraFacing);
+      void startCamera(cameraFacing);
     } else {
       stopCamera();
       setPages([]);
@@ -113,21 +143,37 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
     setCameraFacing(nextFacing);
   };
 
-  // Función auxiliar para comprimir imagen a JPEG de alta fidelidad pero peso liviano
-  const compressImageData = (imgSource: CanvasImageSource, width: number, height: number): Promise<{ dataUrl: string; sizeKb: number }> => {
+  // Función auxiliar para comprimir imagen a JPEG vertical de alta fidelidad pero peso liviano
+  const compressImageData = (
+    imgSource: CanvasImageSource,
+    srcWidth: number,
+    srcHeight: number,
+    cropToVertical: boolean = false
+  ): Promise<{ dataUrl: string; sizeKb: number }> => {
     return new Promise((resolve) => {
+      // Si proviene de webcam panorámica y se requiere recorte vertical 3:4
+      let sx = 0;
+      let sy = 0;
+      let sW = srcWidth;
+      let sH = srcHeight;
+
+      if (cropToVertical && srcWidth > srcHeight) {
+        sW = Math.round(srcHeight * 0.75);
+        sx = Math.round((srcWidth - sW) / 2);
+      }
+
       // Redimensionar si la resolución es enorme (máx 1600px en su lado mayor)
       const MAX_DIM = 1600;
-      let targetW = width;
-      let targetH = height;
+      let targetW = sW;
+      let targetH = sH;
 
-      if (width > MAX_DIM || height > MAX_DIM) {
-        if (width > height) {
+      if (sW > MAX_DIM || sH > MAX_DIM) {
+        if (sW > sH) {
           targetW = MAX_DIM;
-          targetH = Math.round((height * MAX_DIM) / width);
+          targetH = Math.round((sH * MAX_DIM) / sW);
         } else {
           targetH = MAX_DIM;
-          targetW = Math.round((width * MAX_DIM) / height);
+          targetW = Math.round((sW * MAX_DIM) / sH);
         }
       }
 
@@ -143,7 +189,7 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
       // Dibujar imagen con suavizado
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(imgSource, 0, 0, targetW, targetH);
+      ctx.drawImage(imgSource, sx, sy, sW, sH, 0, 0, targetW, targetH);
 
       // Comprimir a JPEG con calidad 0.76 (excelente lectura de textos y peso reducido)
       const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.76);
@@ -154,7 +200,7 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
     });
   };
 
-  // Capturar foto actual desde la cámara
+  // Capturar foto actual desde la cámara en formato vertical
   const capturePhoto = async () => {
     if (!videoRef.current || !isCameraActive) return;
 
@@ -162,10 +208,10 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
     setTimeout(() => setIsCapturingFlash(false), 200);
 
     const video = videoRef.current;
-    const vWidth = video.videoWidth || 1280;
-    const vHeight = video.videoHeight || 720;
+    const vWidth = video.videoWidth || 720;
+    const vHeight = video.videoHeight || 960;
 
-    const { dataUrl, sizeKb } = await compressImageData(video, vWidth, vHeight);
+    const { dataUrl, sizeKb } = await compressImageData(video, vWidth, vHeight, true);
     if (dataUrl) {
       setPages((prev) => [
         ...prev,
@@ -327,22 +373,23 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
         </div>
 
         {/* Cuerpo Principal del Escáner */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col space-y-4">
-          {/* Visor de Cámara con Guías de Alineación */}
-          <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-black rounded-2xl overflow-hidden border border-[#243F5B] flex items-center justify-center shadow-inner group">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5 flex flex-col space-y-4">
+          {/* Visor de Cámara Vertical (formato folio/hoja A4) */}
+          <div className="relative w-full max-w-[330px] sm:max-w-[370px] mx-auto aspect-[3/4] max-h-[55vh] bg-black rounded-2xl overflow-hidden border border-[#243F5B] flex items-center justify-center shadow-inner group shrink-0">
             {isCapturingFlash && (
               <div className="absolute inset-0 bg-white z-20 animate-ping opacity-75 pointer-events-none" />
             )}
 
-            {isCameraActive ? (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-              />
-            ) : (
+            {/* El elemento video permanece montado para asegurar la asignación de srcObject sin pantalla negra */}
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={isCameraActive ? 'w-full h-full object-cover' : 'hidden'}
+            />
+
+            {!isCameraActive && (
               <div className="p-6 text-center space-y-3 text-slate-400">
                 <Camera className="w-12 h-12 mx-auto text-slate-500 animate-pulse" />
                 {cameraError ? (
@@ -357,7 +404,7 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => startCamera(cameraFacing)}
+                  onClick={() => void startCamera(cameraFacing)}
                   className="px-4 py-2 rounded-xl bg-[#243F5B] hover:bg-[#1C3554] text-xs font-semibold text-white border border-[#C5A15B]/40 inline-flex items-center space-x-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-[#C5A15B]" />
